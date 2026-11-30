@@ -1,6 +1,8 @@
 package com.dimadesu.lifestreamer.mediamtx
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaMtxManagerTest {
@@ -77,5 +79,20 @@ class MediaMtxManagerTest {
             ),
             urls[6]
         )
+    }
+
+    @Test
+    fun `isLanInterfaceName accepts Wi-Fi, hotspot and tethering interfaces`() {
+        listOf("wlan0", "wlan1", "swlan0", "ap0", "softap0", "ap_br_wlan2", "rndis0", "usb0", "ncm0", "eth0", "bt-pan")
+            .forEach { assertTrue("$it should be listed", MediaMtxManager.isLanInterfaceName(it)) }
+    }
+
+    @Test
+    fun `isLanInterfaceName rejects cellular, VPN, Wi-Fi Direct and virtual interfaces`() {
+        listOf(
+            "lo", "rmnet_data0", "rmnet0", "r_rmnet_data0", "ccmni0", "pdp0", "wwan0", "v4-rmnet_data0", "clat4",
+            "tun0", "tap0", "ppp0", "ipsec0", "p2p0", "p2p-wlan0-0", "aware_data0", "nan0", "dummy0", "ifb0",
+            "sit0", "ip6tnl0", "veth0", ""
+        ).forEach { assertFalse("'$it' should be hidden", MediaMtxManager.isLanInterfaceName(it)) }
     }
 }

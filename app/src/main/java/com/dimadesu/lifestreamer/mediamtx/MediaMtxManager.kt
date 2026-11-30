@@ -68,7 +68,15 @@ object MediaMtxManager {
     private var hotspotReceiver: BroadcastReceiver? = null
     private var registeredContext: Context? = null
 
-    private val mobileInterfaceRegex = Regex("(?i).*(rmnet|ccmni|pdp|wwan|rmnet_data|rmnet_qti).*")
+    /**
+     * Interfaces that are never useful for an external device (e.g. an action camera) to
+     * reach the server over the LAN: loopback, cellular, VPN tunnels, Wi-Fi Direct / Aware,
+     * IPv6 transition (CLAT) and assorted kernel virtual/tunnel devices.
+     */
+    private val excludedInterfaceRegex = Regex(
+        "(?i)^(lo|rmnet|r_rmnet|ccmni|pdp|wwan|mhi|epdg|v4-|clat|tun|tap|ppp|ipsec|ip_vti|ip6_vti|" +
+            "p2p|aware|nan|dummy|ifb|sit|ip6tnl|gre|gretap|erspan|ip6gre|veth).*"
+    )
 
     /**
      * Notified by the native server (on a Go-owned thread) after a listener fails
@@ -230,8 +238,9 @@ object MediaMtxManager {
     }
 
     /**
-     * Returns `(interfaceDisplayName, ipv4Address)` pairs for active non-loopback,
-     * non-cellular network interfaces (e.g. Wi-Fi `wlan0` and Wi-Fi hotspot `ap0` / `swlan0`).
+     * Returns `(interfaceName, ipv4Address)` pairs for active LAN-facing interfaces
+     * (e.g. Wi-Fi `wlan0`, hotspot `ap0` / `swlan0`, USB tethering `rndis0`).
+     * Cellular, VPN, Wi-Fi Direct and other virtual interfaces are skipped.
      */
     internal fun getDeviceIpPairs(): List<Pair<String, String>> {
         val results = mutableListOf<Pair<String, String>>()
@@ -239,12 +248,17 @@ object MediaMtxManager {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return results
             while (interfaces.hasMoreElements()) {
                 val nif = interfaces.nextElement()
-                val ifName = nif.displayName ?: nif.name ?: ""
-                if (mobileInterfaceRegex.matches(ifName)) continue
+                val ifName = nif.name ?: continue
+                val usable = try {
+                    nif.isUp && !nif.isLoopback && !nif.isPointToPoint && !nif.isVirtual
+                } catch (_: Exception) {
+                    false
+                }
+                if (!usable || !isLanInterfaceName(ifName)) continue
                 val addrs = nif.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val addr = addrs.nextElement()
-                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
+                    if (!addr.isLoopbackAddress && !addr.isLinkLocalAddress && addr is Inet4Address) {
                         val host = addr.hostAddress ?: continue
                         results.add(ifName to host)
                     }
@@ -254,6 +268,14 @@ object MediaMtxManager {
             Log.w(TAG, "Error enumerating network interfaces: ${e.message}")
         }
         return results
+    }
+
+    /**
+     * Pure helper: whether an interface with this name can plausibly be reached by
+     * another device on the local network.
+     */
+    internal fun isLanInterfaceName(ifName: String): Boolean {
+        return ifName.isNotBlank() && !excludedInterfaceRegex.matches(ifName)
     }
 
     private fun isNativeRunningSafe(): Boolean {
