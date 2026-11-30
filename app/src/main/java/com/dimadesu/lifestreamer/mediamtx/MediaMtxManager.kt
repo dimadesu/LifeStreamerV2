@@ -141,6 +141,7 @@ object MediaMtxManager {
                     Log.i(TAG, "Embedded MediaMTX server started")
                 } catch (t: Throwable) {
                     Log.e(TAG, "Failed to start embedded MediaMTX server: ${t.message}", t)
+                    unregisterNetworkObserversLocked()
                     _isRunning.value = false
                     _lastError.value = t.message ?: "Failed to start server"
                     releaseWakeLocksLocked()
