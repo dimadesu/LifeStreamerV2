@@ -7,15 +7,49 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 MEDIAMTX_DIR="$ROOT_DIR/mediamtx"
 WRAPPER_DIR="$ROOT_DIR/mediamtx-wrapper"
+TOOLCHAIN_FILE="$WRAPPER_DIR/toolchain.env"
 OUT_DIR="$ROOT_DIR/app/libs"
 OUT_AAR="$OUT_DIR/mediamtx.aar"
 
+if [[ ! -f "$TOOLCHAIN_FILE" ]]; then
+    echo "Error: Missing toolchain config: $TOOLCHAIN_FILE" >&2
+    exit 1
+fi
+# shellcheck source=../mediamtx-wrapper/toolchain.env
+source "$TOOLCHAIN_FILE"
+
+if [[ ! -f "$MEDIAMTX_DIR/go.mod" ]]; then
+    echo "Error: mediamtx git submodule is not initialized ($MEDIAMTX_DIR/go.mod not found)." >&2
+    echo "Run: git submodule update --init --recursive" >&2
+    exit 1
+fi
+
 LOCAL_GO_ROOT="$ROOT_DIR/.gradle/go-toolchain"
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin:$LOCAL_GO_ROOT/gopath/bin"
+TOOLS_BIN="$LOCAL_GO_ROOT/bin"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin"
+
+verify_sha256() {
+    local file="$1"
+    local expected="$2"
+    local actual=""
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$file" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+    else
+        echo "Error: Neither sha256sum nor shasum found to verify Go download checksum." >&2
+        return 1
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+        echo "Error: SHA-256 mismatch for $file" >&2
+        echo "  expected: $expected" >&2
+        echo "  actual:   $actual" >&2
+        return 1
+    fi
+}
 
 # Auto-bootstrap a local portable Go toolchain inside .gradle/go-toolchain if 'go' is not installed
 if ! command -v go >/dev/null 2>&1; then
-    GO_VERSION="1.27.4"
     OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
     ARCH="$(uname -m)"
     case "$ARCH" in
@@ -27,31 +61,46 @@ if ! command -v go >/dev/null 2>&1; then
             ;;
     esac
 
+    SHA_VAR="GO_SHA256_$(printf '%s_%s' "$OS" "$GO_ARCH" | tr '[:lower:]' '[:upper:]')"
+    EXPECTED_SHA256="${!SHA_VAR:-}"
+    if [[ -z "$EXPECTED_SHA256" ]]; then
+        echo "Error: No pinned SHA-256 checksum for Go ${GO_VERSION} (${OS}/${GO_ARCH}) in $TOOLCHAIN_FILE." >&2
+        echo "Install Go ${GO_VERSION}+ manually or add ${SHA_VAR} to $TOOLCHAIN_FILE." >&2
+        exit 1
+    fi
+
     GO_TARBALL="go${GO_VERSION}.${OS}-${GO_ARCH}.tar.gz"
     GO_URL="https://go.dev/dl/${GO_TARBALL}"
 
     echo "'go' not found on system. Bootstrapping local Go ${GO_VERSION} (${OS}/${GO_ARCH}) into $LOCAL_GO_ROOT..."
     mkdir -p "$LOCAL_GO_ROOT"
     TMP_TAR="$LOCAL_GO_ROOT/$GO_TARBALL"
-    curl -fL "$GO_URL" -o "$TMP_TAR"
+    curl -fsSL "$GO_URL" -o "$TMP_TAR"
+    if ! verify_sha256 "$TMP_TAR" "$EXPECTED_SHA256"; then
+        rm -f "$TMP_TAR"
+        exit 1
+    fi
     rm -rf "$LOCAL_GO_ROOT/go"
     tar -C "$LOCAL_GO_ROOT" -xzf "$TMP_TAR"
     rm -f "$TMP_TAR"
 
     export GOROOT="$LOCAL_GO_ROOT/go"
     export GOPATH="$LOCAL_GO_ROOT/gopath"
-    export PATH="$GOROOT/bin:$GOPATH/bin:$PATH"
+    export PATH="$GOROOT/bin:$PATH"
 fi
 
-# Ensure GOPATH/bin is in PATH so newly installed gomobile/gobind are found
-export PATH="$(go env GOPATH)/bin:$PATH"
-
-if ! command -v gomobile >/dev/null 2>&1 || ! command -v gobind >/dev/null 2>&1; then
-    echo "Installing gomobile and gobind..."
-    go install golang.org/x/mobile/cmd/gomobile@latest
-    go install golang.org/x/mobile/cmd/gobind@latest
-    gomobile init
+# Install pinned gomobile and gobind into an isolated project-local bin dir
+# so builds do not depend on whatever version happens to be in global GOPATH/bin.
+TOOLS_STAMP="$TOOLS_BIN/.gomobile-version"
+mkdir -p "$TOOLS_BIN"
+if [[ ! -x "$TOOLS_BIN/gomobile" || ! -x "$TOOLS_BIN/gobind" || "$(cat "$TOOLS_STAMP" 2>/dev/null || true)" != "$GOMOBILE_VERSION" ]]; then
+    echo "Installing pinned gomobile and gobind (${GOMOBILE_VERSION}) into $TOOLS_BIN..."
+    GOBIN="$TOOLS_BIN" go install "golang.org/x/mobile/cmd/gomobile@${GOMOBILE_VERSION}"
+    GOBIN="$TOOLS_BIN" go install "golang.org/x/mobile/cmd/gobind@${GOMOBILE_VERSION}"
+    "$TOOLS_BIN/gomobile" init
+    printf '%s\n' "$GOMOBILE_VERSION" > "$TOOLS_STAMP"
 fi
+export PATH="$TOOLS_BIN:$PATH"
 
 # Resolve ANDROID_HOME from environment, local.properties, or standard macOS location
 if [[ -z "${ANDROID_HOME:-}" ]]; then
@@ -71,24 +120,36 @@ if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME" ]]; then
     exit 1
 fi
 
-# Ensure ANDROID_NDK_HOME points to an installed NDK (prefer 28+ or 29+ for 16KB page size alignment)
-if [[ -z "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
-    LATEST_NDK=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
-    if [[ -n "$LATEST_NDK" ]]; then
-        export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$LATEST_NDK"
+# Resolve ANDROID_NDK_HOME: prefer the pinned NDK_VERSION (matching bond-bunny) for 16KB page alignment.
+if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+    if [[ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+        export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+    elif [[ -d "$ANDROID_HOME/ndk" ]]; then
+        LATEST_NDK=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
+        if [[ -n "$LATEST_NDK" ]]; then
+            echo "Warning: Pinned NDK $NDK_VERSION not found in $ANDROID_HOME/ndk; falling back to $LATEST_NDK." >&2
+            export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$LATEST_NDK"
+        fi
     fi
 fi
 
+if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
+    echo "Error: Android NDK not found. Install NDK $NDK_VERSION via Android SDK Manager or set ANDROID_NDK_HOME." >&2
+    exit 1
+fi
+
 echo "Using Go: $(go version)"
+echo "Using gomobile: $GOMOBILE_VERSION ($TOOLS_BIN/gomobile)"
 echo "Using ANDROID_HOME: $ANDROID_HOME"
-echo "Using ANDROID_NDK_HOME: ${ANDROID_NDK_HOME:-default}"
+echo "Using ANDROID_NDK_HOME: $ANDROID_NDK_HOME"
 
 mkdir -p "$OUT_DIR"
 
-# Temporarily copy mtxmobile.go into mediamtx/pkg/mtxmobile and clean it up on exit
-# so the mediamtx submodule working tree stays 100% clean and unmodified.
+# Temporarily copy mtxmobile.go into mediamtx/pkg/mtxmobile and clean up only what we created
+# so the mediamtx submodule working tree stays 100% clean (and any future upstream pkg/ files are untouched).
 cleanup() {
-    rm -rf "$MEDIAMTX_DIR/pkg"
+    rm -rf "$MEDIAMTX_DIR/pkg/mtxmobile"
+    rmdir "$MEDIAMTX_DIR/pkg" 2>/dev/null || true
     mv -f "$MEDIAMTX_DIR/.go.mod.bak" "$MEDIAMTX_DIR/go.mod" 2>/dev/null || true
     mv -f "$MEDIAMTX_DIR/.go.sum.bak" "$MEDIAMTX_DIR/go.sum" 2>/dev/null || true
 }
@@ -101,7 +162,7 @@ cp "$WRAPPER_DIR/mtxmobile.go" "$MEDIAMTX_DIR/pkg/mtxmobile/mtxmobile.go"
 
 cd "$MEDIAMTX_DIR"
 
-go get golang.org/x/mobile/bind@latest
+go get "golang.org/x/mobile/bind@${GOMOBILE_VERSION}"
 
 echo "Building $OUT_AAR with 16KB page alignment..."
 gomobile bind \
@@ -110,7 +171,7 @@ gomobile bind \
     -androidapi 24 \
     -javapkg=com.dimadesu.lifestreamer.mediamtx \
     -trimpath \
-    -ldflags="-s -w -extldflags '-Wl,-z,max-page-size=16384'" \
+    -ldflags="-s -w -buildid= -extldflags '-Wl,-z,max-page-size=16384'" \
     -o "$OUT_AAR" \
     ./pkg/mtxmobile
 
