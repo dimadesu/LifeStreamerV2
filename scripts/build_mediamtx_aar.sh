@@ -10,14 +10,43 @@ WRAPPER_DIR="$ROOT_DIR/mediamtx-wrapper"
 OUT_DIR="$ROOT_DIR/app/libs"
 OUT_AAR="$OUT_DIR/mediamtx.aar"
 
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin"
+LOCAL_GO_ROOT="$ROOT_DIR/.gradle/go-toolchain"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin:$LOCAL_GO_ROOT/gopath/bin"
 
+# Auto-bootstrap a local portable Go toolchain inside .gradle/go-toolchain if 'go' is not installed
 if ! command -v go >/dev/null 2>&1; then
-    echo "Error: 'go' is not installed or not in PATH." >&2
-    exit 1
+    GO_VERSION="1.27.4"
+    OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    ARCH="$(uname -m)"
+    case "$ARCH" in
+        x86_64|amd64) GO_ARCH="amd64" ;;
+        arm64|aarch64) GO_ARCH="arm64" ;;
+        *)
+            echo "Error: Unsupported architecture '$ARCH' for automatic Go bootstrap." >&2
+            exit 1
+            ;;
+    esac
+
+    GO_TARBALL="go${GO_VERSION}.${OS}-${GO_ARCH}.tar.gz"
+    GO_URL="https://go.dev/dl/${GO_TARBALL}"
+
+    echo "'go' not found on system. Bootstrapping local Go ${GO_VERSION} (${OS}/${GO_ARCH}) into $LOCAL_GO_ROOT..."
+    mkdir -p "$LOCAL_GO_ROOT"
+    TMP_TAR="$LOCAL_GO_ROOT/$GO_TARBALL"
+    curl -fL "$GO_URL" -o "$TMP_TAR"
+    rm -rf "$LOCAL_GO_ROOT/go"
+    tar -C "$LOCAL_GO_ROOT" -xzf "$TMP_TAR"
+    rm -f "$TMP_TAR"
+
+    export GOROOT="$LOCAL_GO_ROOT/go"
+    export GOPATH="$LOCAL_GO_ROOT/gopath"
+    export PATH="$GOROOT/bin:$GOPATH/bin:$PATH"
 fi
 
-if ! command -v gomobile >/dev/null 2>&1; then
+# Ensure GOPATH/bin is in PATH so newly installed gomobile/gobind are found
+export PATH="$(go env GOPATH)/bin:$PATH"
+
+if ! command -v gomobile >/dev/null 2>&1 || ! command -v gobind >/dev/null 2>&1; then
     echo "Installing gomobile and gobind..."
     go install golang.org/x/mobile/cmd/gomobile@latest
     go install golang.org/x/mobile/cmd/gobind@latest
