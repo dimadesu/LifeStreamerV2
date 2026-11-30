@@ -157,40 +157,17 @@ func (s *slimServer) FindPathConf(req defs.PathFindPathConfReq) (*defs.PathFindP
 }
 
 // AddPublisher implements rtmp/srt serverPathManager.
+//
+// Paths use "override publisher" semantics: the newest publisher always wins and any
+// existing publisher (plus its readers and stream) is closed. The swap happens in a
+// single critical section so concurrent publishers to the same path can never leave
+// an orphaned publisher or stream behind.
 func (s *slimServer) AddPublisher(req defs.PathAddPublisherReq) (*defs.PathAddPublisherRes, error) {
-	s.mu.Lock()
-	var prevPublisher defs.Publisher
-	var prevReaders []defs.Reader
-	var prevStream *stream.Stream
-
-	if !s.running {
-		s.mu.Unlock()
+	if !s.isRunning() {
 		return nil, fmt.Errorf("server is not running")
 	}
 
 	pathName := req.AccessRequest.Name
-	if existing, ok := s.paths[pathName]; ok {
-		prevPublisher = existing.publisher
-		for r := range existing.readers {
-			prevReaders = append(prevReaders, r)
-		}
-		prevStream = existing.stream
-		delete(s.paths, pathName)
-	}
-	s.mu.Unlock()
-
-	// Close any previous publisher/readers outside the lock to prevent deadlock
-	// if their Close() methods call RemovePublisher / RemoveReader.
-	if prevPublisher != nil {
-		s.Log(logger.Info, "[path %s] closing existing publisher", pathName)
-		prevPublisher.Close()
-	}
-	for _, r := range prevReaders {
-		r.Close()
-	}
-	if prevStream != nil {
-		prevStream.Close()
-	}
 
 	strm := &stream.Stream{
 		OrigDesc:          req.Desc,
@@ -228,8 +205,17 @@ func (s *slimServer) AddPublisher(req defs.PathAddPublisherReq) (*defs.PathAddPu
 		stream:    strm,
 		readers:   make(map[defs.Reader]struct{}),
 	}
+	prev := s.paths[pathName]
 	s.paths[pathName] = pa
 	s.mu.Unlock()
+
+	// Close the displaced publisher/readers outside the lock to prevent deadlock
+	// when their Close() methods call RemovePublisher / RemoveReader. Those calls
+	// are no-ops because the path entry now belongs to the new publisher.
+	if prev != nil {
+		s.Log(logger.Info, "[path %s] closing existing publisher", pathName)
+		closePath(prev)
+	}
 
 	req.Author.Log(logger.Info, "is publishing to path '%s', %s",
 		pathName, defs.MediasInfo(req.Desc.Medias))
@@ -239,6 +225,22 @@ func (s *slimServer) AddPublisher(req defs.PathAddPublisherReq) (*defs.PathAddPu
 		AuthRes:   &auth.Result{},
 		SubStream: subStream,
 	}, nil
+}
+
+// closePath closes a path's publisher, readers and stream. It must be called without
+// holding s.mu, after the path has been removed from (or replaced in) s.paths.
+// Once detached, pa.readers is no longer mutated: AddReader and removeReader only
+// operate on paths that are still present in s.paths.
+func closePath(pa *slimPath) {
+	if pa.publisher != nil {
+		pa.publisher.Close()
+	}
+	for r := range pa.readers {
+		r.Close()
+	}
+	if pa.stream != nil {
+		pa.stream.Close()
+	}
 }
 
 // AddReader implements rtmp/srt serverPathManager.

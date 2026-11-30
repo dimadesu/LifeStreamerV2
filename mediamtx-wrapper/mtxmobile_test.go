@@ -5,12 +5,18 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/bluenviron/gortmplib"
 	"github.com/bluenviron/gortmplib/pkg/codecs"
+	"github.com/bluenviron/gortsplib/v5/pkg/description"
+	"github.com/bluenviron/gortsplib/v5/pkg/format"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
+	"github.com/bluenviron/mediamtx/internal/defs"
+	"github.com/bluenviron/mediamtx/internal/logger"
 	srt "github.com/datarhei/gosrt"
 )
 
@@ -242,5 +248,82 @@ func TestFatalErrorIgnoredForCancelledOrStaleServer(t *testing.T) {
 
 	if !IsRunning() {
 		t.Fatal("expected server to keep running")
+	}
+}
+
+type fakePublisher struct {
+	closed atomic.Int32
+}
+
+func (p *fakePublisher) Log(logger.Level, string, ...any) {}
+
+func (p *fakePublisher) APISourceDescribe() *defs.APIPathSource {
+	return &defs.APIPathSource{Type: "fake"}
+}
+
+func (p *fakePublisher) Close() {
+	p.closed.Add(1)
+}
+
+func TestConcurrentPublishersNeverLeakOrphans(t *testing.T) {
+	defer Stop()
+
+	if err := Start(getFreeTCPPort(t), getFreeUDPPort(t)); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+
+	const pathName = "publish/live"
+	const rounds = 50
+	const publishersPerRound = 8
+
+	for round := 0; round < rounds; round++ {
+		pubs := make([]*fakePublisher, publishersPerRound)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+
+		for i := range pubs {
+			pubs[i] = &fakePublisher{}
+			wg.Add(1)
+			go func(p *fakePublisher) {
+				defer wg.Done()
+				<-start
+				_, err := globalServer.AddPublisher(defs.PathAddPublisherReq{
+					Author: p,
+					Desc: &description.Session{
+						Medias: []*description.Media{{
+							Type:    description.MediaTypeVideo,
+							Formats: []format.Format{&format.H264{PayloadTyp: 96, PacketizationMode: 1}},
+						}},
+					},
+					AccessRequest: defs.PathAccessRequest{Name: pathName},
+				})
+				if err != nil {
+					t.Errorf("AddPublisher failed: %v", err)
+				}
+			}(pubs[i])
+		}
+
+		close(start)
+		wg.Wait()
+
+		globalServer.mu.Lock()
+		current := globalServer.paths[pathName].publisher
+		globalServer.mu.Unlock()
+
+		open := 0
+		for _, p := range pubs {
+			switch closed := p.closed.Load(); {
+			case closed == 0:
+				open++
+				if defs.Publisher(p) != current {
+					t.Fatalf("round %d: orphaned publisher left open", round)
+				}
+			case closed > 1:
+				t.Fatalf("round %d: publisher closed %d times", round, closed)
+			}
+		}
+		if open != 1 {
+			t.Fatalf("round %d: expected exactly 1 open publisher, got %d", round, open)
+		}
 	}
 }
