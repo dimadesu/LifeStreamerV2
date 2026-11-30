@@ -133,10 +133,37 @@ val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
     workingDir = rootProject.projectDir
     commandLine("bash", "${rootProject.projectDir}/scripts/build_mediamtx_aar.sh")
 
+    val mediamtxGoMod = rootProject.file("mediamtx/go.mod")
+    doFirst {
+        if (!mediamtxGoMod.exists()) {
+            throw GradleException(
+                "mediamtx git submodule is not initialized (missing ${mediamtxGoMod.path}). " +
+                    "Run: git submodule update --init --recursive"
+            )
+        }
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        if (isWindows) {
+            val pathEntries = (System.getenv("PATH") ?: "").split(File.pathSeparator)
+            val hasBash = pathEntries.any { dir ->
+                File(dir, "bash.exe").isFile || File(dir, "bash").isFile
+            }
+            if (!hasBash) {
+                throw GradleException(
+                    "Building mediamtx.aar requires 'bash' on PATH. " +
+                        "On Windows, install Git for Windows (Git Bash) and add its bin directory to PATH, " +
+                        "or build from WSL."
+                )
+            }
+        }
+    }
+
     inputs.file(rootProject.file("mediamtx-wrapper/mtxmobile.go"))
+    inputs.file(rootProject.file("mediamtx-wrapper/toolchain.env"))
     inputs.file(rootProject.file("scripts/build_mediamtx_aar.sh"))
-    inputs.file(rootProject.file("mediamtx/go.mod"))
-    inputs.file(rootProject.file("mediamtx/go.sum"))
+    // Use inputs.files / fileTree (rather than inputs.file / inputs.dir) so doFirst can report
+    // a clear error if the mediamtx submodule has not been initialized yet.
+    inputs.files(mediamtxGoMod, rootProject.file("mediamtx/go.sum"))
+    inputs.files(fileTree(rootProject.file("mediamtx/internal")))
     outputs.file(file("libs/mediamtx.aar"))
 }
 
