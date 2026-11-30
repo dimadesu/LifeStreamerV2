@@ -167,7 +167,7 @@ go get "golang.org/x/mobile/bind@${GOMOBILE_VERSION}"
 echo "Building $OUT_AAR with 16KB page alignment..."
 gomobile bind \
     -v \
-    -target=android/arm64,android/arm,android/386,android/amd64 \
+    -target=android/arm64,android/arm,android/amd64 \
     -androidapi 24 \
     -javapkg=com.dimadesu.lifestreamer.mediamtx \
     -trimpath \
