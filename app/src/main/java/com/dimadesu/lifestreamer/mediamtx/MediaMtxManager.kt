@@ -16,6 +16,7 @@ import com.dimadesu.lifestreamer.mediamtx.mtxmobile.Mtxmobile
 import com.dimadesu.lifestreamer.mediamtx.mtxmobile.StatusListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +48,10 @@ object MediaMtxManager {
         val url: String
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Single-parallelism dispatcher runs launched jobs in submission order, so a fast
+    // start/stop/start sequence is applied in the order it was requested.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val lifecycleMutex = Mutex()
 
     private val _isRunning = MutableStateFlow(false)
