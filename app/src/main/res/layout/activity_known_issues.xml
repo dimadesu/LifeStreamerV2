@@ -41,7 +41,7 @@
     <TextView
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:text="If you plan to use LifeStreamer with MediaSrvr (Android RTMP server) or Bond Bunny (SRTLA bonding app) make sure to exclude those apps from battery optimisations as well."
+      android:text="If you plan to use LifeStreamer with Bond Bunny (SRTLA bonding app) or a separate RTMP server app, make sure to exclude those apps from battery optimisations as well."
       android:textSize="16sp"
       android:lineSpacingMultiplier="1.2"
       android:paddingBottom="16dp" />
