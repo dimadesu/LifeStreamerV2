@@ -23,7 +23,6 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.media.AudioManager
 import android.content.Intent
-import android.net.Uri
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -61,7 +60,6 @@ import com.dimadesu.lifestreamer.ui.help.KnownIssuesActivity
 import com.dimadesu.lifestreamer.ui.help.RtmpHelpActivity
 import com.dimadesu.lifestreamer.ui.help.SrtHelpActivity
 import com.dimadesu.lifestreamer.ui.help.UvcHelpActivity
-import android.content.ActivityNotFoundException
 import com.dimadesu.lifestreamer.utils.DialogUtils
 import com.dimadesu.lifestreamer.utils.PermissionManager
 import io.github.thibaultbee.streampack.core.interfaces.IStreamer

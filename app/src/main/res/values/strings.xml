@@ -267,7 +267,6 @@
     <string name="rtmp_source_remove_title">Remove last RTMP source URL</string>
     <string name="rtmp_source_url_title_numbered">RTMP source URL %d</string>
     <string name="rtmp_settings">RTMP settings</string>
-    <string name="rtmp_server_button">RTMP SERVER</string>
     <string name="rtmp_internal_server_enabled_key">rtmp_internal_server_enabled_key</string>
     <string name="rtmp_internal_server_title">Built-in RTMP &amp; SRT server (MediaMTX)</string>
     <string name="rtmp_internal_server_summary_off">Accept incoming RTMP (:1935) and SRT (:8890) streams on this device</string>
