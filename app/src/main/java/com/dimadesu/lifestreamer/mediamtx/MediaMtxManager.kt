@@ -8,7 +8,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
@@ -294,12 +293,7 @@ object MediaMtxManager {
                 }
             }
             networkCallback = callback
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                cm?.registerDefaultNetworkCallback(callback)
-            } else {
-                val req = NetworkRequest.Builder().build()
-                cm?.registerNetworkCallback(req, callback)
-            }
+            cm?.registerDefaultNetworkCallback(callback)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to register network callback: ${e.message}")
         }
