@@ -94,6 +94,7 @@ object MediaMtxManager {
                     lifecycleMutex.withLock {
                         // The server may have been restarted in the meantime.
                         if (isNativeRunningSafe()) return@withLock
+                        unregisterNetworkObserversLocked()
                         _isRunning.value = false
                         _lastError.value = message ?: "Server stopped unexpectedly"
                         releaseWakeLocksLocked()
