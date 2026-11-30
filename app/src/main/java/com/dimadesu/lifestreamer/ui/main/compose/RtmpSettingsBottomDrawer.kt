@@ -1,6 +1,10 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +47,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +55,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,13 +73,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
+import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import kotlin.math.roundToInt
 
 /**
  * Stateful Composable for the RTMP source configuration drawer/panel:
  * - Slides in as a bottom drawer (portrait) or side inspector (landscape).
- * - Displays RTMP SERVER action button.
+ * - Built-in MediaMTX server (RTMP :1935 + SRT :8890) toggle and copyable IP URLs.
  * - Dynamic list of RTMP source URLs with add/remove actions.
  * - Toggles for "Restart on disconnect" and "Require audio track".
  * - Slider for player buffer duration in milliseconds.
@@ -79,7 +88,6 @@ import kotlin.math.roundToInt
 @Composable
 fun RtmpSettingsBottomDrawer(
     viewModel: PreviewViewModel,
-    onLaunchRtmpServer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isOpen by viewModel.isRtmpSettingsDrawerOpen.observeAsState(initial = false)
@@ -91,6 +99,16 @@ fun RtmpSettingsBottomDrawer(
     val restartOnDisconnect by viewModel.rtmpSourceRestartOnDisconnect.observeAsState(initial = true)
     val requireAudioTrack by viewModel.rtmpSourceRequireAudioTrack.observeAsState(initial = true)
     val bufferForPlaybackMs by viewModel.rtmpSourceBufferForPlaybackMs.observeAsState(initial = 2500)
+    val internalServerEnabled by viewModel.isInternalServerEnabled.observeAsState(initial = false)
+    val internalServerRunning by MediaMtxManager.isRunning.collectAsState()
+    val internalServerError by MediaMtxManager.lastError.collectAsState()
+    val internalServerUrls by MediaMtxManager.serverUrls.collectAsState()
+
+    LaunchedEffect(isOpen, internalServerEnabled) {
+        if (isOpen && internalServerEnabled) {
+            MediaMtxManager.refreshUrls()
+        }
+    }
 
     RtmpSettingsBottomDrawer(
         isOpen = isOpen,
@@ -105,7 +123,11 @@ fun RtmpSettingsBottomDrawer(
         onSetRequireAudioTrack = { viewModel.setRtmpSourceRequireAudioTrack(it) },
         bufferForPlaybackMs = bufferForPlaybackMs,
         onSetBufferForPlaybackMs = { viewModel.setRtmpSourceBufferForPlaybackMs(it) },
-        onLaunchRtmpServer = onLaunchRtmpServer,
+        internalServerEnabled = internalServerEnabled,
+        internalServerRunning = internalServerRunning,
+        internalServerError = internalServerError,
+        internalServerUrls = internalServerUrls,
+        onSetInternalServerEnabled = { viewModel.setInternalServerEnabled(it) },
         onClose = { viewModel.setRtmpSettingsDrawerOpen(false) },
         modifier = modifier
     )
@@ -132,7 +154,11 @@ fun RtmpSettingsBottomDrawer(
     onSetRequireAudioTrack: (Boolean) -> Unit,
     bufferForPlaybackMs: Int,
     onSetBufferForPlaybackMs: (Int) -> Unit,
-    onLaunchRtmpServer: () -> Unit,
+    internalServerEnabled: Boolean = false,
+    internalServerRunning: Boolean = false,
+    internalServerError: String? = null,
+    internalServerUrls: List<MediaMtxManager.ServerUrlEntry> = emptyList(),
+    onSetInternalServerEnabled: (Boolean) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -237,25 +263,14 @@ fun RtmpSettingsBottomDrawer(
 
                     HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
 
-                    // 1. RTMP SERVER button
-                    Button(
-                        onClick = onLaunchRtmpServer,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF616161),
-                            contentColor = Color.White
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.rtmp_server_button),
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    // 1. Built-in MediaMTX server (RTMP :1935 + SRT :8890) toggle and copyable URLs
+                    InternalMediaMtxServerSection(
+                        enabled = internalServerEnabled,
+                        isRunning = internalServerRunning,
+                        errorMessage = internalServerError,
+                        serverUrls = internalServerUrls,
+                        onEnabledChange = onSetInternalServerEnabled
+                    )
 
                     HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
 
@@ -348,6 +363,101 @@ fun RtmpSettingsBottomDrawer(
             }
         }
     }
+    }
+}
+
+/**
+ * Built-in MediaMTX server toggle row + copyable device IP URLs when enabled.
+ */
+@Composable
+private fun InternalMediaMtxServerSection(
+    enabled: Boolean,
+    isRunning: Boolean,
+    errorMessage: String?,
+    serverUrls: List<MediaMtxManager.ServerUrlEntry>,
+    onEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val summaryText = when {
+        !enabled -> stringResource(R.string.rtmp_internal_server_summary_off)
+        errorMessage != null -> errorMessage
+        isRunning -> stringResource(R.string.rtmp_internal_server_summary_on)
+        else -> stringResource(R.string.status_starting)
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        RtmpToggleRow(
+            title = stringResource(R.string.rtmp_internal_server_title),
+            summary = summaryText,
+            checked = enabled,
+            onCheckedChange = onEnabledChange
+        )
+
+        if (enabled && serverUrls.isNotEmpty()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0x22000000), RoundedCornerShape(10.dp))
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.rtmp_internal_server_urls_header),
+                    color = Color(0xB3FFFFFF),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                serverUrls.forEach { entry ->
+                    val copiedFormat = stringResource(R.string.rtmp_internal_server_url_copied, entry.url)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x18FFFFFF))
+                            .clickable {
+                                val clipboard =
+                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText("${entry.protocol} URL", entry.url)
+                                )
+                                Toast.makeText(context, copiedFormat, Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = entry.interfaceName,
+                                color = Color(0xFF81C784),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = entry.protocol,
+                                color = Color(0x99FFFFFF),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = entry.url,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -571,7 +681,12 @@ private fun PreviewRtmpSettingsBottomDrawerLandscape() {
         onSetRequireAudioTrack = {},
         bufferForPlaybackMs = 2500,
         onSetBufferForPlaybackMs = {},
-        onLaunchRtmpServer = {},
+        internalServerEnabled = true,
+        internalServerRunning = true,
+        internalServerUrls = listOf(
+            MediaMtxManager.ServerUrlEntry("localhost", "RTMP", "rtmp://localhost:1935/publish/live"),
+            MediaMtxManager.ServerUrlEntry("wlan0", "RTMP", "rtmp://192.168.1.50:1935/publish/live")
+        ),
         onClose = {}
     )
 }
@@ -594,7 +709,7 @@ private fun PreviewRtmpSettingsBottomDrawerPortrait() {
         onSetRequireAudioTrack = {},
         bufferForPlaybackMs = 3000,
         onSetBufferForPlaybackMs = {},
-        onLaunchRtmpServer = {},
+        internalServerEnabled = false,
         onClose = {}
     )
 }

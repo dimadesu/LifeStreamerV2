@@ -4467,6 +4467,15 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val rtmpSourceBufferForPlaybackMs: LiveData<Int> =
         storageRepository.rtmpSourceBufferForPlaybackMsFlow.asLiveData()
 
+    val isInternalServerEnabled: LiveData<Boolean> =
+        storageRepository.isInternalServerEnabledFlow.asLiveData()
+
+    fun setInternalServerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            storageRepository.setInternalServerEnabled(enabled)
+        }
+    }
+
     private val _isRtmpSettingsDrawerOpen = MutableLiveData(false)
     val isRtmpSettingsDrawerOpen: LiveData<Boolean> = _isRtmpSettingsDrawerOpen
 
