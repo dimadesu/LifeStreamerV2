@@ -62,10 +62,20 @@ func (p *slimPath) RemoveReader(req defs.PathRemoveReaderReq) {
 	globalServer.removeReader(p.name, req.Author)
 }
 
+// StatusListener receives asynchronous server status notifications.
+// It is implemented on the Android (Java/Kotlin) side through gomobile.
+type StatusListener interface {
+	// OnFatalError is called after a listener (RTMP or SRT) fails unrecoverably
+	// and the embedded server has been shut down as a consequence.
+	OnFatalError(message string)
+}
+
 // slimServer coordinates the embedded RTMP and SRT servers and their active paths.
 type slimServer struct {
 	mu              sync.Mutex
 	running         bool
+	generation      uint64
+	listener        StatusListener
 	logger          atomic.Pointer[logger.Logger]
 	externalCmdPool *externalcmd.Pool
 	defaultPathConf *conf.Path
@@ -84,8 +94,49 @@ func (s *slimServer) Log(level logger.Level, format string, args ...any) {
 }
 
 // OnFatalError is called by rtmp.Server or srt.Server on unrecoverable listener error.
-func (s *slimServer) OnFatalError(_ context.Context, err error) {
+//
+// It is invoked from inside the failing server's run goroutine, which Close() waits on,
+// so the shutdown must happen asynchronously to avoid a self-deadlock.
+func (s *slimServer) OnFatalError(ctx context.Context, err error) {
+	// The failing server is already being closed (e.g. by Stop()): nothing to do.
+	if ctx.Err() != nil {
+		return
+	}
+
+	s.mu.Lock()
+	running := s.running
+	gen := s.generation
+	s.mu.Unlock()
+
+	if !running {
+		return
+	}
+
 	s.Log(logger.Error, "fatal server error: %v", err)
+	go s.handleFatalError(gen, err)
+}
+
+// handleFatalError shuts down the server instance identified by gen (unless it has
+// already been stopped or replaced) and notifies the registered StatusListener.
+func (s *slimServer) handleFatalError(gen uint64, err error) {
+	s.mu.Lock()
+	if !s.running || s.generation != gen {
+		s.mu.Unlock()
+		return
+	}
+	listener := s.listener
+	s.cleanupLocked()
+	s.mu.Unlock()
+
+	if listener != nil {
+		listener.OnFatalError(err.Error())
+	}
+}
+
+func (s *slimServer) setListener(l StatusListener) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listener = l
 }
 
 // FindPathConf implements rtmp/srt serverPathManager.
@@ -279,6 +330,7 @@ func (s *slimServer) start(rtmpPort int, srtPort int) error {
 	}
 	s.paths = make(map[string]*slimPath)
 	s.running = true
+	s.generation++
 
 	if rtmpPort > 0 {
 		rtmpSrv := &rtmp.Server{
@@ -393,4 +445,10 @@ func Stop() {
 // IsRunning returns true when the embedded MediaMTX server is active.
 func IsRunning() bool {
 	return globalServer.isRunning()
+}
+
+// SetStatusListener registers a listener notified when the server stops because of
+// a fatal error. Pass nil to unregister.
+func SetStatusListener(l StatusListener) {
+	globalServer.setListener(l)
 }

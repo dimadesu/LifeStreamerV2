@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import com.dimadesu.lifestreamer.mediamtx.mtxmobile.Mtxmobile
+import com.dimadesu.lifestreamer.mediamtx.mtxmobile.StatusListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -71,6 +72,28 @@ object MediaMtxManager {
     private val mobileInterfaceRegex = Regex("(?i).*(rmnet|ccmni|pdp|wwan|rmnet_data|rmnet_qti).*")
 
     /**
+     * Notified by the native server (on a Go-owned thread) after a listener fails
+     * unrecoverably and the server has shut itself down.
+     */
+    private val nativeStatusListener by lazy {
+        object : StatusListener {
+            override fun onFatalError(message: String?) {
+                Log.e(TAG, "Embedded MediaMTX server stopped after fatal error: $message")
+                scope.launch {
+                    lifecycleMutex.withLock {
+                        // The server may have been restarted in the meantime.
+                        if (isNativeRunningSafe()) return@withLock
+                        _isRunning.value = false
+                        _lastError.value = message ?: "Server stopped unexpectedly"
+                        releaseWakeLocksLocked()
+                    }
+                }
+            }
+        }
+    }
+    private var statusListenerRegistered = false
+
+    /**
      * Start the embedded MediaMTX server on [rtmpPort] and [srtPort].
      * Acquires partial WakeLock and WifiLock and begins observing network interfaces.
      */
@@ -93,6 +116,10 @@ object MediaMtxManager {
                 }
 
                 try {
+                    if (!statusListenerRegistered) {
+                        Mtxmobile.setStatusListener(nativeStatusListener)
+                        statusListenerRegistered = true
+                    }
                     Log.i(TAG, "Starting embedded MediaMTX server (RTMP :$rtmpPort, SRT :$srtPort)")
                     Mtxmobile.start(rtmpPort.toLong(), srtPort.toLong())
                     _isRunning.value = true

@@ -168,3 +168,79 @@ func TestStartStopAndPublishRead(t *testing.T) {
 		t.Fatal("expected IsRunning() to be false after Stop()")
 	}
 }
+
+type testStatusListener struct {
+	errs chan string
+}
+
+func (l *testStatusListener) OnFatalError(message string) {
+	l.errs <- message
+}
+
+func TestFatalErrorStopsServerAndNotifiesListener(t *testing.T) {
+	defer Stop()
+
+	listener := &testStatusListener{errs: make(chan string, 1)}
+	SetStatusListener(listener)
+	defer SetStatusListener(nil)
+
+	if err := Start(getFreeTCPPort(t), getFreeUDPPort(t)); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+
+	globalServer.OnFatalError(context.Background(), fmt.Errorf("listener exploded"))
+
+	select {
+	case msg := <-listener.errs:
+		if msg != "listener exploded" {
+			t.Fatalf("unexpected fatal error message: %q", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("StatusListener.OnFatalError was not called")
+	}
+
+	if IsRunning() {
+		t.Fatal("expected IsRunning() to be false after a fatal error")
+	}
+
+	// The server must be restartable after a fatal error.
+	if err := Start(getFreeTCPPort(t), getFreeUDPPort(t)); err != nil {
+		t.Fatalf("restart after fatal error failed: %v", err)
+	}
+	if !IsRunning() {
+		t.Fatal("expected IsRunning() to be true after restart")
+	}
+}
+
+func TestFatalErrorIgnoredForCancelledOrStaleServer(t *testing.T) {
+	defer Stop()
+
+	listener := &testStatusListener{errs: make(chan string, 2)}
+	SetStatusListener(listener)
+	defer SetStatusListener(nil)
+
+	if err := Start(getFreeTCPPort(t), getFreeUDPPort(t)); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+
+	// Errors reported by a server that is already being closed are ignored.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	globalServer.OnFatalError(ctx, fmt.Errorf("closing"))
+
+	// Errors belonging to a previous server generation are ignored.
+	globalServer.mu.Lock()
+	staleGen := globalServer.generation - 1
+	globalServer.mu.Unlock()
+	globalServer.handleFatalError(staleGen, fmt.Errorf("stale"))
+
+	select {
+	case msg := <-listener.errs:
+		t.Fatalf("unexpected fatal error notification: %q", msg)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	if !IsRunning() {
+		t.Fatal("expected server to keep running")
+	}
+}
