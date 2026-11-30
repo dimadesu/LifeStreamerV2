@@ -92,3 +92,22 @@ Maybe some ideas from here can be added to V1.
 Maybe someday this will replace V1.
 
 Not sure yet.
+
+## Building from source
+
+1. Clone with all git submodules (`StreamPack`, `bond-bunny`, `mediamtx`):
+   ```bash
+   git clone --recurse-submodules https://github.com/dimadesu/LifeStreamerV2.git
+   ```
+   If you already cloned without submodules, initialize them with:
+   ```bash
+   git submodule update --init --recursive
+   ```
+2. Install the Android SDK and NDK (`29.0.14206865`, matching `bond-bunny` and `mediamtx-wrapper/toolchain.env`).
+3. Build with Gradle:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
+   - `preBuild` automatically compiles the embedded MediaMTX Go wrapper (`app/libs/mediamtx.aar`) via `scripts/build_mediamtx_aar.sh` and caches it via Gradle up-to-date checks.
+   - If `go` is not installed on your machine, the script automatically downloads the pinned portable Go toolchain (verified by SHA-256) and installs pinned `gomobile`/`gobind` into `.gradle/go-toolchain/` (requires internet access on the first build).
+   - **Windows:** building `mediamtx.aar` requires `bash` on `PATH` (for example Git for Windows / Git Bash) or building inside WSL.
