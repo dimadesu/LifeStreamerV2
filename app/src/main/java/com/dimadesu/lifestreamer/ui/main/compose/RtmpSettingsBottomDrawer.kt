@@ -367,7 +367,7 @@ fun RtmpSettingsBottomDrawer(
 }
 
 /**
- * Built-in MediaMTX server toggle row + copyable device IP URLs when enabled.
+ * Built-in MediaMTX server toggle row + copyable device IP URLs while the server is running.
  */
 @Composable
 private fun InternalMediaMtxServerSection(
@@ -397,7 +397,7 @@ private fun InternalMediaMtxServerSection(
             onCheckedChange = onEnabledChange
         )
 
-        if (enabled && serverUrls.isNotEmpty()) {
+        if (enabled && isRunning && serverUrls.isNotEmpty()) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
