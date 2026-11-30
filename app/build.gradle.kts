@@ -108,6 +108,7 @@ dependencies {
 
     implementation("com.herohan:UVCAndroid:1.0.11")
     implementation("com.dimadesu.bondbunny:srtla-lib")
+    implementation(files("libs/mediamtx.aar"))
     implementation("com.google.code.gson:gson:2.11.0")
 
     implementation("androidx.media3:media3-exoplayer:1.8.0")
@@ -122,6 +123,25 @@ dependencies {
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+// Automatically build app/libs/mediamtx.aar from mediamtx-wrapper/ + mediamtx submodule
+// before preBuild, with Gradle input/output tracking so subsequent builds are UP-TO-DATE (0ms).
+val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
+    group = "build"
+    description = "Compile embedded MediaMTX (RTMP + SRT) Go wrapper into app/libs/mediamtx.aar"
+    workingDir = rootProject.projectDir
+    commandLine("bash", "${rootProject.projectDir}/scripts/build_mediamtx_aar.sh")
+
+    inputs.file(rootProject.file("mediamtx-wrapper/mtxmobile.go"))
+    inputs.file(rootProject.file("scripts/build_mediamtx_aar.sh"))
+    inputs.file(rootProject.file("mediamtx/go.mod"))
+    inputs.file(rootProject.file("mediamtx/go.sum"))
+    outputs.file(file("libs/mediamtx.aar"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(buildMediaMtxAar)
 }
 
 // Custom APK and AAB output names - create copy so Android Studio can still locate original

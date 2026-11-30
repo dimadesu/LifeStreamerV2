@@ -1,0 +1,396 @@
+// Package mtxmobile provides a minimal embedded MediaMTX server (RTMP + SRT only)
+// designed for Android integration via gomobile.
+//
+// It intentionally avoids importing WebRTC, HLS, MoQ, RTSP, Playback, Metrics,
+// PPROF, HTTP API, or self-upgrade packages so the Go linker dead-code eliminates
+// unused protocol stacks and no `go generate` assets are required.
+package mtxmobile
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/bluenviron/mediamtx/internal/auth"
+	"github.com/bluenviron/mediamtx/internal/conf"
+	"github.com/bluenviron/mediamtx/internal/defs"
+	"github.com/bluenviron/mediamtx/internal/externalcmd"
+	"github.com/bluenviron/mediamtx/internal/logger"
+	"github.com/bluenviron/mediamtx/internal/servers/rtmp"
+	"github.com/bluenviron/mediamtx/internal/servers/srt"
+	"github.com/bluenviron/mediamtx/internal/stream"
+)
+
+const (
+	defaultReadTimeout       = 10 * conf.Duration(time.Second)
+	defaultWriteTimeout      = 10 * conf.Duration(time.Second)
+	defaultWriteQueueSize    = 512
+	defaultUDPMaxPayloadSize = 1452
+	defaultSRTMinLatency     = 120 * conf.Duration(time.Millisecond)
+)
+
+// slimPath implements defs.Path for an active stream path.
+type slimPath struct {
+	name      string
+	pathConf  *conf.Path
+	publisher defs.Publisher
+	stream    *stream.Stream
+	readers   map[defs.Reader]struct{}
+}
+
+func (p *slimPath) Name() string {
+	return p.name
+}
+
+func (p *slimPath) SafeConf() *conf.Path {
+	return p.pathConf
+}
+
+func (p *slimPath) ExternalCmdEnv() externalcmd.Environment {
+	return externalcmd.Environment{
+		"MTX_PATH": p.name,
+	}
+}
+
+func (p *slimPath) RemovePublisher(req defs.PathRemovePublisherReq) {
+	globalServer.removePublisher(p.name, req.Author)
+}
+
+func (p *slimPath) RemoveReader(req defs.PathRemoveReaderReq) {
+	globalServer.removeReader(p.name, req.Author)
+}
+
+// slimServer coordinates the embedded RTMP and SRT servers and their active paths.
+type slimServer struct {
+	mu              sync.Mutex
+	running         bool
+	logger          atomic.Pointer[logger.Logger]
+	externalCmdPool *externalcmd.Pool
+	defaultPathConf *conf.Path
+	paths           map[string]*slimPath
+	rtmpServer      *rtmp.Server
+	srtServer       *srt.Server
+}
+
+var globalServer = &slimServer{}
+
+// Log implements logger.Writer.
+func (s *slimServer) Log(level logger.Level, format string, args ...any) {
+	if l := s.logger.Load(); l != nil {
+		l.Log(level, format, args...)
+	}
+}
+
+// OnFatalError is called by rtmp.Server or srt.Server on unrecoverable listener error.
+func (s *slimServer) OnFatalError(_ context.Context, err error) {
+	s.Log(logger.Error, "fatal server error: %v", err)
+}
+
+// FindPathConf implements rtmp/srt serverPathManager.
+func (s *slimServer) FindPathConf(req defs.PathFindPathConfReq) (*defs.PathFindPathConfRes, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.running {
+		return nil, fmt.Errorf("server is not running")
+	}
+
+	return &defs.PathFindPathConfRes{
+		Conf: s.defaultPathConf,
+		AuthRes: &auth.Result{
+			User: req.AccessRequest.Credentials.User,
+		},
+	}, nil
+}
+
+// AddPublisher implements rtmp/srt serverPathManager.
+func (s *slimServer) AddPublisher(req defs.PathAddPublisherReq) (*defs.PathAddPublisherRes, error) {
+	s.mu.Lock()
+	var prevPublisher defs.Publisher
+	var prevReaders []defs.Reader
+	var prevStream *stream.Stream
+
+	if !s.running {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("server is not running")
+	}
+
+	pathName := req.AccessRequest.Name
+	if existing, ok := s.paths[pathName]; ok {
+		prevPublisher = existing.publisher
+		for r := range existing.readers {
+			prevReaders = append(prevReaders, r)
+		}
+		prevStream = existing.stream
+		delete(s.paths, pathName)
+	}
+	s.mu.Unlock()
+
+	// Close any previous publisher/readers outside the lock to prevent deadlock
+	// if their Close() methods call RemovePublisher / RemoveReader.
+	if prevPublisher != nil {
+		s.Log(logger.Info, "[path %s] closing existing publisher", pathName)
+		prevPublisher.Close()
+	}
+	for _, r := range prevReaders {
+		r.Close()
+	}
+	if prevStream != nil {
+		prevStream.Close()
+	}
+
+	strm := &stream.Stream{
+		OrigDesc:          req.Desc,
+		AlwaysAvailable:   false,
+		WriteQueueSize:    defaultWriteQueueSize,
+		UDPMaxPayloadSize: defaultUDPMaxPayloadSize,
+		RTSPEncryption:    conf.EncryptionNo,
+		ReplaceNTP:        req.ReplaceNTP,
+		Parent:            s,
+	}
+	if err := strm.Initialize(); err != nil {
+		return nil, err
+	}
+
+	subStream := &stream.SubStream{
+		Stream:        strm,
+		UseRTPPackets: req.UseRTPPackets,
+	}
+	if err := subStream.Initialize(); err != nil {
+		strm.Close()
+		return nil, err
+	}
+
+	s.mu.Lock()
+	if !s.running {
+		s.mu.Unlock()
+		strm.Close()
+		return nil, fmt.Errorf("server is stopping")
+	}
+
+	pa := &slimPath{
+		name:      pathName,
+		pathConf:  s.defaultPathConf,
+		publisher: req.Author,
+		stream:    strm,
+		readers:   make(map[defs.Reader]struct{}),
+	}
+	s.paths[pathName] = pa
+	s.mu.Unlock()
+
+	req.Author.Log(logger.Info, "is publishing to path '%s', %s",
+		pathName, defs.MediasInfo(req.Desc.Medias))
+
+	return &defs.PathAddPublisherRes{
+		Path:      pa,
+		AuthRes:   &auth.Result{},
+		SubStream: subStream,
+	}, nil
+}
+
+// AddReader implements rtmp/srt serverPathManager.
+func (s *slimServer) AddReader(req defs.PathAddReaderReq) (*defs.PathAddReaderRes, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.running {
+		return nil, fmt.Errorf("server is not running")
+	}
+
+	pathName := req.AccessRequest.Name
+	pa, ok := s.paths[pathName]
+	if !ok || pa.stream == nil {
+		return nil, &defs.PathNoStreamAvailableError{PathName: pathName}
+	}
+
+	pa.readers[req.Author] = struct{}{}
+
+	return &defs.PathAddReaderRes{
+		Path:    pa,
+		AuthRes: &auth.Result{},
+		Stream:  pa.stream,
+	}, nil
+}
+
+func (s *slimServer) removePublisher(pathName string, author defs.Publisher) {
+	s.mu.Lock()
+	pa, ok := s.paths[pathName]
+	if !ok || pa.publisher != author {
+		s.mu.Unlock()
+		return
+	}
+
+	var readers []defs.Reader
+	for r := range pa.readers {
+		readers = append(readers, r)
+	}
+	strm := pa.stream
+	delete(s.paths, pathName)
+	s.mu.Unlock()
+
+	for _, r := range readers {
+		r.Close()
+	}
+	if strm != nil {
+		strm.Close()
+	}
+	s.Log(logger.Info, "[path %s] publisher disconnected", pathName)
+}
+
+func (s *slimServer) removeReader(pathName string, author defs.Reader) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if pa, ok := s.paths[pathName]; ok {
+		delete(pa.readers, author)
+	}
+}
+
+func (s *slimServer) start(rtmpPort int, srtPort int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.running {
+		return nil
+	}
+
+	if rtmpPort <= 0 && srtPort <= 0 {
+		return fmt.Errorf("at least one of rtmpPort or srtPort must be > 0")
+	}
+
+	l := &logger.Logger{
+		Level:        logger.Info,
+		Destinations: []logger.Destination{logger.DestinationStdout},
+	}
+	if err := l.Initialize(); err != nil {
+		return err
+	}
+
+	cmdPool := &externalcmd.Pool{}
+	cmdPool.Initialize()
+
+	s.logger.Store(l)
+	s.externalCmdPool = cmdPool
+	s.defaultPathConf = &conf.Path{
+		Source:            "publisher",
+		OverridePublisher: true,
+	}
+	s.paths = make(map[string]*slimPath)
+	s.running = true
+
+	if rtmpPort > 0 {
+		rtmpSrv := &rtmp.Server{
+			Address:         fmt.Sprintf(":%d", rtmpPort),
+			ReadTimeout:     defaultReadTimeout,
+			WriteTimeout:    defaultWriteTimeout,
+			Encryption:      false,
+			ExternalCmdPool: cmdPool,
+			PathManager:     s,
+			Parent:          s,
+		}
+		if err := rtmpSrv.Initialize(); err != nil {
+			s.cleanupLocked()
+			return fmt.Errorf("RTMP server init failed on port %d: %w", rtmpPort, err)
+		}
+		s.rtmpServer = rtmpSrv
+	}
+
+	if srtPort > 0 {
+		srtSrv := &srt.Server{
+			Address:           fmt.Sprintf(":%d", srtPort),
+			MinLatency:        defaultSRTMinLatency,
+			ReadTimeout:       defaultReadTimeout,
+			WriteTimeout:      defaultWriteTimeout,
+			UDPMaxPayloadSize: defaultUDPMaxPayloadSize,
+			ExternalCmdPool:   cmdPool,
+			PathManager:       s,
+			Parent:            s,
+		}
+		if err := srtSrv.Initialize(); err != nil {
+			s.cleanupLocked()
+			return fmt.Errorf("SRT server init failed on port %d: %w", srtPort, err)
+		}
+		s.srtServer = srtSrv
+	}
+
+	return nil
+}
+
+func (s *slimServer) cleanupLocked() {
+	s.running = false
+	srtSrv := s.srtServer
+	rtmpSrv := s.rtmpServer
+	paths := s.paths
+	cmdPool := s.externalCmdPool
+	l := s.logger.Swap(nil)
+
+	s.srtServer = nil
+	s.rtmpServer = nil
+	s.paths = nil
+	s.externalCmdPool = nil
+
+	// Release lock while closing servers so active connection goroutines can call
+	// RemovePublisher / RemoveReader without deadlocking on s.mu.
+	s.mu.Unlock()
+
+	if srtSrv != nil {
+		srtSrv.Close()
+	}
+	if rtmpSrv != nil {
+		rtmpSrv.Close()
+	}
+	for _, pa := range paths {
+		for r := range pa.readers {
+			r.Close()
+		}
+		if pa.publisher != nil {
+			pa.publisher.Close()
+		}
+		if pa.stream != nil {
+			pa.stream.Close()
+		}
+	}
+	if cmdPool != nil {
+		cmdPool.Close()
+	}
+	if l != nil {
+		l.Close()
+	}
+
+	s.mu.Lock()
+}
+
+func (s *slimServer) stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.running {
+		return
+	}
+	s.cleanupLocked()
+}
+
+func (s *slimServer) isRunning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
+}
+
+// Start launches the embedded MediaMTX RTMP and SRT servers on the given ports.
+// Pass rtmpPort=1935 and srtPort=8890 for standard MediaMTX ports.
+// If the server is already running, Start is a no-op and returns nil.
+func Start(rtmpPort int, srtPort int) error {
+	return globalServer.start(rtmpPort, srtPort)
+}
+
+// Stop shuts down the embedded MediaMTX RTMP and SRT servers and disconnects all clients.
+func Stop() {
+	globalServer.stop()
+}
+
+// IsRunning returns true when the embedded MediaMTX server is active.
+func IsRunning() bool {
+	return globalServer.isRunning()
+}

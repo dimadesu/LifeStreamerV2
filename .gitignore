@@ -16,3 +16,7 @@ local.properties
 keystore.properties
 
 /inspiration/
+
+# Generated Go mobile AAR artifacts
+app/libs/mediamtx.aar
+app/libs/mediamtx-sources.jar
