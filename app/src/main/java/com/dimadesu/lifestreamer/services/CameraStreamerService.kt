@@ -36,6 +36,7 @@ import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.utils.dataStore
 import com.dimadesu.lifestreamer.utils.StreamConfigurationHelper
 import com.dimadesu.lifestreamer.models.StreamStatus
+import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.srtla.SrtlaManager
 import io.github.thibaultbee.streampack.core.elements.endpoints.MediaSinkType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -429,6 +430,18 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 }
             }
         }
+
+        // Start or stop the built-in MediaMTX (RTMP + SRT) server whenever its toggle is enabled
+        // while the foreground service is alive, so action cameras can connect before/between streams.
+        serviceScope.launch {
+            storageRepository.isInternalServerEnabledFlow.collect { enabled ->
+                if (enabled) {
+                    MediaMtxManager.start(this@CameraStreamerService)
+                } else {
+                    MediaMtxManager.stop()
+                }
+            }
+        }
     }
 
     private fun initNotificationPendingIntents() {
@@ -489,6 +502,9 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
 
         // Stop Moblink server when the service is destroyed
         try { SrtlaManager.stopMoblink() } catch (_: Exception) {}
+
+        // Stop built-in MediaMTX server when the service is destroyed
+        try { MediaMtxManager.stop() } catch (_: Exception) {}
 
         // Ensure audio passthrough is stopped - Quit from notification may call
         // Activity.finishAndRemoveTask() which doesn't always guarantee the

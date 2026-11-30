@@ -495,6 +495,18 @@ class DataStoreRepository(
         }
     }
 
+    // Flow for built-in MediaMTX server (RTMP :1935 + SRT :8890) enabled state
+    val isInternalServerEnabledFlow: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[booleanPreferencesKey(context.getString(R.string.rtmp_internal_server_enabled_key))]
+            ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setInternalServerEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[booleanPreferencesKey(context.getString(R.string.rtmp_internal_server_enabled_key))] = enabled
+        }
+    }
+
     // Flow for RTMP source restart on disconnect setting
     val rtmpSourceRestartOnDisconnectFlow: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[booleanPreferencesKey(context.getString(R.string.rtmp_source_restart_on_disconnect_key))]
