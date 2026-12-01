@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -414,8 +415,30 @@ private fun InternalMediaMtxServerSection(
         )
 
         if (enabled && isRunning && serverUrls.isNotEmpty()) {
+            val groupedUrls = remember(serverUrls) {
+                val byProtocol = serverUrls.groupBy { it.protocol }
+                val orderedProtocols = buildList {
+                    if (MediaMtxManager.PROTOCOL_RTMP in byProtocol) {
+                        add(MediaMtxManager.PROTOCOL_RTMP)
+                    }
+                    if (MediaMtxManager.PROTOCOL_SRT in byProtocol) {
+                        add(MediaMtxManager.PROTOCOL_SRT)
+                    }
+                    byProtocol.keys.forEach { protocol ->
+                        if (protocol != MediaMtxManager.PROTOCOL_RTMP &&
+                            protocol != MediaMtxManager.PROTOCOL_SRT
+                        ) {
+                            add(protocol)
+                        }
+                    }
+                }
+                orderedProtocols.mapNotNull { protocol ->
+                    byProtocol[protocol]?.let { entries -> protocol to entries }
+                }
+            }
+
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0x22000000), RoundedCornerShape(10.dp))
@@ -428,50 +451,130 @@ private fun InternalMediaMtxServerSection(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                serverUrls.forEach { entry ->
-                    val copiedFormat = stringResource(R.string.rtmp_internal_server_url_copied, entry.url)
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0x18FFFFFF))
-                            .clickable {
-                                val clipboard =
-                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("${entry.protocol} URL", entry.url)
-                                )
-                                Toast.makeText(context, copiedFormat, Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = entry.interfaceName,
-                                color = Color(0xFF81C784),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
+                groupedUrls.forEach { (protocol, entries) ->
+                    ServerProtocolUrlGroup(
+                        protocol = protocol,
+                        entries = entries,
+                        onCopyUrl = { entry, copiedFormat ->
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(
+                                ClipData.newPlainText("${entry.protocol} URL", entry.url)
                             )
-                            Text(
-                                text = entry.protocol,
-                                color = Color(0x99FFFFFF),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Toast.makeText(context, copiedFormat, Toast.LENGTH_SHORT).show()
                         }
-                        Text(
-                            text = entry.url,
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
+                    )
                 }
+            }
+        }
+    }
+}
+
+private data class ProtocolGroupStyle(
+    val accentColor: Color,
+    val badgeBgColor: Color,
+    val badgeBorderColor: Color,
+    val containerBgColor: Color,
+    val containerBorderColor: Color,
+    val portLabel: String?
+)
+
+private fun protocolGroupStyleFor(protocol: String): ProtocolGroupStyle = when (protocol) {
+    MediaMtxManager.PROTOCOL_RTMP -> ProtocolGroupStyle(
+        accentColor = Color(0xFF81C784),
+        badgeBgColor = Color(0x334CAF50),
+        badgeBorderColor = Color(0x884CAF50),
+        containerBgColor = Color(0x144CAF50),
+        containerBorderColor = Color(0x404CAF50),
+        portLabel = ":${MediaMtxManager.DEFAULT_RTMP_PORT}"
+    )
+    MediaMtxManager.PROTOCOL_SRT -> ProtocolGroupStyle(
+        accentColor = Color(0xFF4FC3F7),
+        badgeBgColor = Color(0x3303A9F4),
+        badgeBorderColor = Color(0x8803A9F4),
+        containerBgColor = Color(0x1403A9F4),
+        containerBorderColor = Color(0x4003A9F4),
+        portLabel = ":${MediaMtxManager.DEFAULT_SRT_PORT}"
+    )
+    else -> ProtocolGroupStyle(
+        accentColor = Color(0xFFE0E0E0),
+        badgeBgColor = Color(0x22FFFFFF),
+        badgeBorderColor = Color(0x55FFFFFF),
+        containerBgColor = Color(0x12FFFFFF),
+        containerBorderColor = Color(0x33FFFFFF),
+        portLabel = null
+    )
+}
+
+@Composable
+private fun ServerProtocolUrlGroup(
+    protocol: String,
+    entries: List<MediaMtxManager.ServerUrlEntry>,
+    onCopyUrl: (MediaMtxManager.ServerUrlEntry, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val style = remember(protocol) { protocolGroupStyleFor(protocol) }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(style.containerBgColor)
+            .border(1.dp, style.containerBorderColor, RoundedCornerShape(8.dp))
+            .padding(8.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = protocol,
+                color = style.accentColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(style.badgeBgColor)
+                    .border(1.dp, style.badgeBorderColor, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            if (style.portLabel != null) {
+                Text(
+                    text = style.portLabel,
+                    color = style.accentColor.copy(alpha = 0.8f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        entries.forEach { entry ->
+            val copiedFormat = stringResource(R.string.rtmp_internal_server_url_copied, entry.url)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0x29000000))
+                    .clickable { onCopyUrl(entry, copiedFormat) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = entry.interfaceName,
+                    color = style.accentColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = entry.url,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
             }
         }
     }
@@ -700,8 +803,10 @@ private fun PreviewRtmpSettingsBottomDrawerLandscape() {
         internalServerEnabled = true,
         internalServerRunning = true,
         internalServerUrls = listOf(
-            MediaMtxManager.ServerUrlEntry("localhost", "RTMP", "rtmp://localhost:1935/publish/live"),
-            MediaMtxManager.ServerUrlEntry("wlan0", "RTMP", "rtmp://192.168.1.50:1935/publish/live")
+            MediaMtxManager.ServerUrlEntry("localhost", MediaMtxManager.PROTOCOL_RTMP, "rtmp://localhost:1935/publish/live"),
+            MediaMtxManager.ServerUrlEntry("wlan0", MediaMtxManager.PROTOCOL_RTMP, "rtmp://192.168.1.50:1935/publish/live"),
+            MediaMtxManager.ServerUrlEntry("localhost (publish)", MediaMtxManager.PROTOCOL_SRT, "srt://localhost:8890?streamid=publish:publish/live"),
+            MediaMtxManager.ServerUrlEntry("wlan0 (publish)", MediaMtxManager.PROTOCOL_SRT, "srt://192.168.1.50:8890?streamid=publish:publish/live")
         ),
         onClose = {}
     )

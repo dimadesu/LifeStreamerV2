@@ -42,6 +42,8 @@ object MediaMtxManager {
     const val DEFAULT_RTMP_PORT = 1935
     const val DEFAULT_SRT_PORT = 8890
     const val DEFAULT_STREAM_PATH = "publish/live"
+    const val PROTOCOL_RTMP = "RTMP"
+    const val PROTOCOL_SRT = "SRT"
 
     /**
      * Represents a copyable server URL entry for a specific network interface.
@@ -206,6 +208,7 @@ object MediaMtxManager {
 
     /**
      * Pure helper to build RTMP and SRT URLs from a list of `(interfaceName, ipv4Address)` pairs.
+     * Results are grouped by protocol with all RTMP entries first, followed by all SRT entries.
      */
     internal fun buildServerUrls(
         ipPairs: List<Pair<String, String>>,
@@ -213,48 +216,49 @@ object MediaMtxManager {
         srtPort: Int = DEFAULT_SRT_PORT,
         streamPath: String = DEFAULT_STREAM_PATH
     ): List<ServerUrlEntry> {
-        val entries = mutableListOf<ServerUrlEntry>()
+        val rtmpEntries = mutableListOf<ServerUrlEntry>()
+        val srtEntries = mutableListOf<ServerUrlEntry>()
 
-        // Always include localhost entries first
-        entries.add(
+        // Always include localhost entries first within each protocol group
+        rtmpEntries.add(
             ServerUrlEntry(
                 interfaceName = "localhost",
-                protocol = "RTMP",
+                protocol = PROTOCOL_RTMP,
                 url = "rtmp://localhost:$rtmpPort/$streamPath"
             )
         )
-        entries.add(
+        srtEntries.add(
             ServerUrlEntry(
                 interfaceName = "localhost (publish)",
-                protocol = "SRT",
+                protocol = PROTOCOL_SRT,
                 url = "srt://localhost:$srtPort?streamid=publish:$streamPath"
             )
         )
-        entries.add(
+        srtEntries.add(
             ServerUrlEntry(
                 interfaceName = "localhost (read / source)",
-                protocol = "SRT",
+                protocol = PROTOCOL_SRT,
                 url = "srt://localhost:$srtPort?streamid=read:$streamPath"
             )
         )
 
         for ((ifName, ip) in ipPairs) {
-            entries.add(
+            rtmpEntries.add(
                 ServerUrlEntry(
                     interfaceName = ifName,
-                    protocol = "RTMP",
+                    protocol = PROTOCOL_RTMP,
                     url = "rtmp://$ip:$rtmpPort/$streamPath"
                 )
             )
-            entries.add(
+            srtEntries.add(
                 ServerUrlEntry(
                     interfaceName = "$ifName (publish)",
-                    protocol = "SRT",
+                    protocol = PROTOCOL_SRT,
                     url = "srt://$ip:$srtPort?streamid=publish:$streamPath"
                 )
             )
         }
-        return entries
+        return rtmpEntries + srtEntries
     }
 
     /**
