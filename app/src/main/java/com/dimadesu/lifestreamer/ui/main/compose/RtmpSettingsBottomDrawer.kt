@@ -801,6 +801,7 @@ private fun PreviewRtmpSettingsBottomDrawerLandscape() {
         internalServerUrls = listOf(
             MediaMtxManager.ServerUrlEntry("localhost", MediaMtxManager.PROTOCOL_RTMP, "rtmp://localhost:1935/publish/live"),
             MediaMtxManager.ServerUrlEntry("wlan0", MediaMtxManager.PROTOCOL_RTMP, "rtmp://192.168.1.50:1935/publish/live"),
+            MediaMtxManager.ServerUrlEntry("localhost (read / source)", MediaMtxManager.PROTOCOL_SRT, "srt://localhost:8890?streamid=read:publish/live"),
             MediaMtxManager.ServerUrlEntry("localhost (publish)", MediaMtxManager.PROTOCOL_SRT, "srt://localhost:8890?streamid=publish:publish/live"),
             MediaMtxManager.ServerUrlEntry("wlan0 (publish)", MediaMtxManager.PROTOCOL_SRT, "srt://192.168.1.50:8890?streamid=publish:publish/live")
         ),

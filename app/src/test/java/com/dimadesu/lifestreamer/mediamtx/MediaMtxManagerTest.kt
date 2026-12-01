@@ -22,17 +22,17 @@ class MediaMtxManagerTest {
         )
         assertEquals(
             MediaMtxManager.ServerUrlEntry(
-                interfaceName = "localhost (publish)",
+                interfaceName = "localhost (read / source)",
                 protocol = "SRT",
-                url = "srt://localhost:8890?streamid=publish:publish/live"
+                url = "srt://localhost:8890?streamid=read:publish/live"
             ),
             urls[1]
         )
         assertEquals(
             MediaMtxManager.ServerUrlEntry(
-                interfaceName = "localhost (read / source)",
+                interfaceName = "localhost (publish)",
                 protocol = "SRT",
-                url = "srt://localhost:8890?streamid=read:publish/live"
+                url = "srt://localhost:8890?streamid=publish:publish/live"
             ),
             urls[2]
         )
@@ -64,14 +64,14 @@ class MediaMtxManagerTest {
                     url = "rtmp://192.168.43.1:1935/publish/live"
                 ),
                 MediaMtxManager.ServerUrlEntry(
-                    interfaceName = "localhost (publish)",
-                    protocol = "SRT",
-                    url = "srt://localhost:8890?streamid=publish:publish/live"
-                ),
-                MediaMtxManager.ServerUrlEntry(
                     interfaceName = "localhost (read / source)",
                     protocol = "SRT",
                     url = "srt://localhost:8890?streamid=read:publish/live"
+                ),
+                MediaMtxManager.ServerUrlEntry(
+                    interfaceName = "localhost (publish)",
+                    protocol = "SRT",
+                    url = "srt://localhost:8890?streamid=publish:publish/live"
                 ),
                 MediaMtxManager.ServerUrlEntry(
                     interfaceName = "wlan0 (publish)",

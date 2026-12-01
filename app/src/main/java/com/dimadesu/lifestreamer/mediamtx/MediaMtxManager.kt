@@ -229,16 +229,16 @@ object MediaMtxManager {
         )
         srtEntries.add(
             ServerUrlEntry(
-                interfaceName = "localhost (publish)",
+                interfaceName = "localhost (read / source)",
                 protocol = PROTOCOL_SRT,
-                url = "srt://localhost:$srtPort?streamid=publish:$streamPath"
+                url = "srt://localhost:$srtPort?streamid=read:$streamPath"
             )
         )
         srtEntries.add(
             ServerUrlEntry(
-                interfaceName = "localhost (read / source)",
+                interfaceName = "localhost (publish)",
                 protocol = PROTOCOL_SRT,
-                url = "srt://localhost:$srtPort?streamid=read:$streamPath"
+                url = "srt://localhost:$srtPort?streamid=publish:$streamPath"
             )
         )
 
