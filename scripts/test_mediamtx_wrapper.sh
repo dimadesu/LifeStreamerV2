@@ -2,8 +2,8 @@
 # Runs the Go tests for the embedded MediaMTX wrapper (mediamtx-wrapper/).
 #
 # The tests import MediaMTX internal packages, so they only compile from inside the mediamtx module
-# tree. They run against a throwaway copy of the mediamtx git submodule, which keeps the submodule
-# working tree untouched (and safe to use while a Gradle build of mediamtx.aar is running).
+# tree. They run against a throwaway copy of the cached upstream MediaMTX source archive, keeping the
+# cached source untouched (and safe to use while a Gradle build of mediamtx.aar is running).
 #
 # Usage: scripts/test_mediamtx_wrapper.sh [go test flags...]
 # Without arguments it runs: go test -race -count=1 ./pkg/mtxmobile/
@@ -11,7 +11,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-MEDIAMTX_DIR="$ROOT_DIR/mediamtx"
 WRAPPER_DIR="$ROOT_DIR/mediamtx-wrapper"
 TOOLCHAIN_FILE="$WRAPPER_DIR/toolchain.env"
 
@@ -21,12 +20,10 @@ if [[ ! -f "$TOOLCHAIN_FILE" ]]; then
 fi
 # shellcheck source=../mediamtx-wrapper/toolchain.env
 source "$TOOLCHAIN_FILE"
+# shellcheck source=./mediamtx_common.sh
+source "$SCRIPT_DIR/mediamtx_common.sh"
 
-if [[ ! -f "$MEDIAMTX_DIR/go.mod" ]]; then
-    echo "Error: mediamtx git submodule is not initialized ($MEDIAMTX_DIR/go.mod not found)." >&2
-    echo "Run: git submodule update --init --recursive" >&2
-    exit 1
-fi
+ensure_mediamtx_source
 
 # Same lookup as build_mediamtx_aar.sh, including the portable Go it bootstraps when 'go' is missing.
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$ROOT_DIR/.gradle/go-toolchain/go/bin"
@@ -43,8 +40,7 @@ rm -rf "$WORK_DIR"
 mkdir -p "$WORK_DIR"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-cp -R "$MEDIAMTX_DIR/." "$WORK_DIR/"
-rm -rf "$WORK_DIR/.git" # gitlink to the parent repo, meaningless in the copy
+cp -R "$MEDIAMTX_SRC_DIR/." "$WORK_DIR/"
 mkdir -p "$WORK_DIR/pkg/mtxmobile"
 cp "$WRAPPER_DIR/mtxmobile.go" "$WRAPPER_DIR/mtxmobile_test.go" "$WORK_DIR/pkg/mtxmobile/"
 
@@ -52,6 +48,7 @@ if [[ $# -eq 0 ]]; then
     set -- -race -count=1
 fi
 
+echo "Using MediaMTX: $MEDIAMTX_COMMIT ($MEDIAMTX_SRC_DIR)"
 echo "Using Go: $(go version)"
 cd "$WORK_DIR"
 go test ./pkg/mtxmobile/ "$@"

@@ -125,7 +125,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 }
 
-// Automatically build app/libs/mediamtx.aar from mediamtx-wrapper/ + mediamtx submodule
+// Automatically build app/libs/mediamtx.aar from mediamtx-wrapper/ + pinned upstream MediaMTX archive
 // before preBuild, with Gradle input/output tracking so subsequent builds are UP-TO-DATE (0ms).
 val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
     group = "build"
@@ -133,14 +133,7 @@ val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
     workingDir = rootProject.projectDir
     commandLine("bash", "${rootProject.projectDir}/scripts/build_mediamtx_aar.sh")
 
-    val mediamtxGoMod = rootProject.file("mediamtx/go.mod")
     doFirst {
-        if (!mediamtxGoMod.exists()) {
-            throw GradleException(
-                "mediamtx git submodule is not initialized (missing ${mediamtxGoMod.path}). " +
-                    "Run: git submodule update --init --recursive"
-            )
-        }
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         if (isWindows) {
             val pathEntries = (System.getenv("PATH") ?: "").split(File.pathSeparator)
@@ -159,11 +152,8 @@ val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
 
     inputs.file(rootProject.file("mediamtx-wrapper/mtxmobile.go"))
     inputs.file(rootProject.file("mediamtx-wrapper/toolchain.env"))
+    inputs.file(rootProject.file("scripts/mediamtx_common.sh"))
     inputs.file(rootProject.file("scripts/build_mediamtx_aar.sh"))
-    // Use inputs.files / fileTree (rather than inputs.file / inputs.dir) so doFirst can report
-    // a clear error if the mediamtx submodule has not been initialized yet.
-    inputs.files(mediamtxGoMod, rootProject.file("mediamtx/go.sum"))
-    inputs.files(fileTree(rootProject.file("mediamtx/internal")))
     outputs.file(file("libs/mediamtx.aar"))
 }
 

@@ -4,6 +4,3 @@
 [submodule "bond-bunny"]
 	path = bond-bunny
 	url = git@github.com:dimadesu/bond-bunny.git
-[submodule "mediamtx"]
-	path = mediamtx
-	url = git@github.com:dimadesu/mediamtx.git

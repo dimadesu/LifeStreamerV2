@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Build script for compiling the embedded MediaMTX (RTMP + SRT) Go mobile wrapper
-# into app/libs/mediamtx.aar without modifying the mediamtx git submodule.
+# into app/libs/mediamtx.aar against the pinned upstream MediaMTX source archive.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-MEDIAMTX_DIR="$ROOT_DIR/mediamtx"
 WRAPPER_DIR="$ROOT_DIR/mediamtx-wrapper"
 TOOLCHAIN_FILE="$WRAPPER_DIR/toolchain.env"
 OUT_DIR="$ROOT_DIR/app/libs"
@@ -17,36 +16,14 @@ if [[ ! -f "$TOOLCHAIN_FILE" ]]; then
 fi
 # shellcheck source=../mediamtx-wrapper/toolchain.env
 source "$TOOLCHAIN_FILE"
+# shellcheck source=./mediamtx_common.sh
+source "$SCRIPT_DIR/mediamtx_common.sh"
 
-if [[ ! -f "$MEDIAMTX_DIR/go.mod" ]]; then
-    echo "Error: mediamtx git submodule is not initialized ($MEDIAMTX_DIR/go.mod not found)." >&2
-    echo "Run: git submodule update --init --recursive" >&2
-    exit 1
-fi
+ensure_mediamtx_source
 
 LOCAL_GO_ROOT="$ROOT_DIR/.gradle/go-toolchain"
 TOOLS_BIN="$LOCAL_GO_ROOT/bin"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin"
-
-verify_sha256() {
-    local file="$1"
-    local expected="$2"
-    local actual=""
-    if command -v sha256sum >/dev/null 2>&1; then
-        actual="$(sha256sum "$file" | awk '{print $1}')"
-    elif command -v shasum >/dev/null 2>&1; then
-        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
-    else
-        echo "Error: Neither sha256sum nor shasum found to verify Go download checksum." >&2
-        return 1
-    fi
-    if [[ "$actual" != "$expected" ]]; then
-        echo "Error: SHA-256 mismatch for $file" >&2
-        echo "  expected: $expected" >&2
-        echo "  actual:   $actual" >&2
-        return 1
-    fi
-}
 
 # Auto-bootstrap a local portable Go toolchain inside .gradle/go-toolchain if 'go' is not installed
 if ! command -v go >/dev/null 2>&1; then
@@ -138,6 +115,7 @@ if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
     exit 1
 fi
 
+echo "Using MediaMTX: $MEDIAMTX_COMMIT ($MEDIAMTX_SRC_DIR)"
 echo "Using Go: $(go version)"
 echo "Using gomobile: $GOMOBILE_VERSION ($TOOLS_BIN/gomobile)"
 echo "Using ANDROID_HOME: $ANDROID_HOME"
@@ -145,22 +123,18 @@ echo "Using ANDROID_NDK_HOME: $ANDROID_NDK_HOME"
 
 mkdir -p "$OUT_DIR"
 
-# Temporarily copy mtxmobile.go into mediamtx/pkg/mtxmobile and clean up only what we created
-# so the mediamtx submodule working tree stays 100% clean (and any future upstream pkg/ files are untouched).
-cleanup() {
-    rm -rf "$MEDIAMTX_DIR/pkg/mtxmobile"
-    rmdir "$MEDIAMTX_DIR/pkg" 2>/dev/null || true
-    mv -f "$MEDIAMTX_DIR/.go.mod.bak" "$MEDIAMTX_DIR/go.mod" 2>/dev/null || true
-    mv -f "$MEDIAMTX_DIR/.go.sum.bak" "$MEDIAMTX_DIR/go.sum" 2>/dev/null || true
-}
-trap cleanup EXIT
+# Stage into a dedicated build worktree under .gradle/ so the cached upstream source stays pristine
+# (and safe if test_mediamtx_wrapper.sh runs concurrently).
+WORK_DIR="$ROOT_DIR/.gradle/mediamtx-aar-build"
+rm -rf "$WORK_DIR"
+mkdir -p "$WORK_DIR"
+trap 'rm -rf "$WORK_DIR"' EXIT
 
-cp "$MEDIAMTX_DIR/go.mod" "$MEDIAMTX_DIR/.go.mod.bak"
-cp "$MEDIAMTX_DIR/go.sum" "$MEDIAMTX_DIR/.go.sum.bak"
-mkdir -p "$MEDIAMTX_DIR/pkg/mtxmobile"
-cp "$WRAPPER_DIR/mtxmobile.go" "$MEDIAMTX_DIR/pkg/mtxmobile/mtxmobile.go"
+cp -R "$MEDIAMTX_SRC_DIR/." "$WORK_DIR/"
+mkdir -p "$WORK_DIR/pkg/mtxmobile"
+cp "$WRAPPER_DIR/mtxmobile.go" "$WORK_DIR/pkg/mtxmobile/mtxmobile.go"
 
-cd "$MEDIAMTX_DIR"
+cd "$WORK_DIR"
 
 go get "golang.org/x/mobile/bind@${GOMOBILE_VERSION}"
 
