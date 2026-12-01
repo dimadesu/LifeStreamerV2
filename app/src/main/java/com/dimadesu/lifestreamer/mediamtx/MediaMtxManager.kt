@@ -8,16 +8,19 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.dimadesu.lifestreamer.mediamtx.mtxmobile.Mtxmobile
 import com.dimadesu.lifestreamer.mediamtx.mtxmobile.StatusListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Manages the embedded MediaMTX server (RTMP + SRT) lifecycle, wake/Wi-Fi locks,
@@ -70,7 +74,17 @@ object MediaMtxManager {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var hotspotReceiver: BroadcastReceiver? = null
+    @Volatile
     private var registeredContext: Context? = null
+    private val hotspotRefreshJob = AtomicReference<Job?>(null)
+
+    /**
+     * Staggered follow-up delays after a hotspot/tethering broadcast. Android fires
+     * WIFI_AP_STATE_CHANGED before IpServer finishes assigning the SoftAP IPv4 address
+     * (or tearing it down), so a single immediate scan often misses the new/removed IP.
+     * Delays are sequential, giving rescans at roughly +400ms, +1000ms and +2000ms.
+     */
+    private val hotspotRefreshDelaysMs = longArrayOf(400L, 600L, 1_000L)
 
     /**
      * Interfaces that are never useful for an external device (e.g. an action camera) to
@@ -315,13 +329,12 @@ object MediaMtxManager {
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                     refreshUrls(rtmpPort, srtPort)
                 }
-
-                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    refreshUrls(rtmpPort, srtPort)
-                }
             }
             networkCallback = callback
-            cm?.registerDefaultNetworkCallback(callback)
+            val request = NetworkRequest.Builder()
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.registerNetworkCallback(request, callback)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to register network callback: ${e.message}")
         }
@@ -329,7 +342,7 @@ object MediaMtxManager {
         try {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    refreshUrls(rtmpPort, srtPort)
+                    scheduleHotspotUrlRefreshes(rtmpPort, srtPort)
                 }
             }
             hotspotReceiver = receiver
@@ -337,19 +350,42 @@ object MediaMtxManager {
                 addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
                 addAction("android.net.conn.TETHER_STATE_CHANGED")
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                appContext.registerReceiver(receiver, filter)
-            }
+            // TETHER_STATE_CHANGED is broadcast by the Tethering Mainline module
+            // (NETWORK_STACK_UID, not SYSTEM_UID), so Android 13+ drops it when registered
+            // with RECEIVER_NOT_EXPORTED. This receiver ignores intent extras and only
+            // triggers a read-only rescan of local network interfaces.
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to register hotspot broadcast receiver: ${e.message}")
+        }
+    }
+
+    private fun scheduleHotspotUrlRefreshes(rtmpPort: Int, srtPort: Int) {
+        refreshUrls(rtmpPort, srtPort)
+        if (registeredContext == null) return
+        val job = scope.launch {
+            for (delayMs in hotspotRefreshDelaysMs) {
+                delay(delayMs)
+                if (registeredContext == null) return@launch
+                refreshUrlsInternal(rtmpPort, srtPort)
+            }
+        }
+        hotspotRefreshJob.getAndSet(job)?.cancel()
+        if (registeredContext == null) {
+            hotspotRefreshJob.compareAndSet(job, null)
+            job.cancel()
         }
     }
 
     private fun unregisterNetworkObserversLocked() {
         val ctx = registeredContext ?: return
         registeredContext = null
+        hotspotRefreshJob.getAndSet(null)?.cancel()
 
         try {
             val cb = networkCallback

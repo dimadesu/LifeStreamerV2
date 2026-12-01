@@ -71,11 +71,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+
+private const val INTERNAL_SERVER_URL_REFRESH_INTERVAL_MS = 2_000L
 
 /**
  * Stateful Composable for the RTMP source configuration drawer/panel:
@@ -104,9 +110,19 @@ fun RtmpSettingsBottomDrawer(
     val internalServerError by MediaMtxManager.lastError.collectAsState()
     val internalServerUrls by MediaMtxManager.serverUrls.collectAsState()
 
-    LaunchedEffect(isOpen, internalServerEnabled) {
-        if (isOpen && internalServerEnabled) {
-            MediaMtxManager.refreshUrls()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(isOpen, internalServerEnabled, internalServerRunning, lifecycleOwner) {
+        if (isOpen && internalServerEnabled && internalServerRunning) {
+            // Periodically rescan active interfaces while the URL list is visible so
+            // hotspot / tethering IP changes always update even on Android versions or
+            // OEMs that restrict hidden hotspot broadcasts, and immediately on return
+            // from Android Settings.
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    MediaMtxManager.refreshUrls()
+                    delay(INTERNAL_SERVER_URL_REFRESH_INTERVAL_MS)
+                }
+            }
         }
     }
 
