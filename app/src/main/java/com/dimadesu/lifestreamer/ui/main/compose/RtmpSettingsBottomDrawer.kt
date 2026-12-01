@@ -437,34 +437,27 @@ private fun InternalMediaMtxServerSection(
                 }
             }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0x22000000), RoundedCornerShape(10.dp))
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.rtmp_internal_server_urls_header),
-                    color = Color(0xB3FFFFFF),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+            Text(
+                text = stringResource(R.string.rtmp_internal_server_urls_header),
+                color = Color(0xB3FFFFFF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 2.dp)
+            )
 
-                groupedUrls.forEach { (protocol, entries) ->
-                    ServerProtocolUrlGroup(
-                        protocol = protocol,
-                        entries = entries,
-                        onCopyUrl = { entry, copiedFormat ->
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(
-                                ClipData.newPlainText("${entry.protocol} URL", entry.url)
-                            )
-                            Toast.makeText(context, copiedFormat, Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                }
+            groupedUrls.forEach { (protocol, entries) ->
+                ServerProtocolUrlGroup(
+                    protocol = protocol,
+                    entries = entries,
+                    onCopyUrl = { entry, copiedFormat ->
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText("${entry.protocol} URL", entry.url)
+                        )
+                        Toast.makeText(context, copiedFormat, Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
         }
     }
