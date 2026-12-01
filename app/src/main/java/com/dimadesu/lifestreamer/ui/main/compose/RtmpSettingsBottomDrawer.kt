@@ -396,6 +396,7 @@ private fun InternalMediaMtxServerSection(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isError = enabled && errorMessage != null
     val summaryText = when {
         !enabled -> stringResource(R.string.rtmp_internal_server_summary_off)
         errorMessage != null -> errorMessage
@@ -411,7 +412,8 @@ private fun InternalMediaMtxServerSection(
             title = stringResource(R.string.rtmp_internal_server_title),
             summary = summaryText,
             checked = enabled,
-            onCheckedChange = onEnabledChange
+            onCheckedChange = onEnabledChange,
+            summaryColor = if (isError) Color(0xFFFF5252) else Color(0x80FFFFFF)
         )
 
         if (enabled && isRunning && serverUrls.isNotEmpty()) {
@@ -659,7 +661,8 @@ private fun RtmpToggleRow(
     summary: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    summaryColor: Color = Color(0x80FFFFFF)
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -681,7 +684,7 @@ private fun RtmpToggleRow(
             )
             Text(
                 text = summary,
-                color = Color(0x80FFFFFF),
+                color = summaryColor,
                 fontSize = 11.sp,
                 lineHeight = 14.sp
             )
