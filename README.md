@@ -92,3 +92,28 @@ Maybe some ideas from here can be added to V1.
 Maybe someday this will replace V1.
 
 Not sure yet.
+
+## Building from source
+
+1. Clone with git submodules (`StreamPack`, `bond-bunny`):
+   ```bash
+   git clone --recurse-submodules https://github.com/dimadesu/LifeStreamerV2.git
+   ```
+   If you already cloned without submodules, initialize them with:
+   ```bash
+   git submodule update --init --recursive
+   ```
+2. Install the Android SDK and NDK (`29.0.14206865`, matching `bond-bunny` and `mediamtx-wrapper/toolchain.env`).
+3. Build with Gradle:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
+   - `preBuild` automatically downloads the pinned upstream MediaMTX source archive (verified by SHA-256 into `.gradle/mediamtx-src/`), compiles the embedded MediaMTX Go wrapper (`app/libs/mediamtx.aar`) via `scripts/build_mediamtx_aar.sh`, and caches it via Gradle up-to-date checks.
+   - If `go` is not installed on your machine, the script automatically downloads the pinned portable Go toolchain (verified by SHA-256) and installs pinned `gomobile`/`gobind` into `.gradle/go-toolchain/` (requires internet access on the first build).
+   - **Windows:** building `mediamtx.aar` requires `bash` on `PATH` (for example Git for Windows / Git Bash) or building inside WSL.
+4. Optionally, run the Go tests for the embedded MediaMTX wrapper. They are not part of the Gradle build, so re-run them after changing `mediamtx-wrapper/` or bumping `MEDIAMTX_COMMIT` in `mediamtx-wrapper/toolchain.env` (the wrapper uses MediaMTX internal APIs):
+   ```bash
+   scripts/test_mediamtx_wrapper.sh
+   ```
+   - Automatically fetches the pinned upstream MediaMTX source archive into `.gradle/mediamtx-src/` if not already cached, and runs `go test -race` against a temporary copy. Extra arguments are passed through to `go test`.
+   - Needs `go` on your `PATH`, or the portable one that a previous Gradle build bootstrapped into `.gradle/go-toolchain/`.

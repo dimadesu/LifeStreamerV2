@@ -25,7 +25,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -108,6 +108,7 @@ dependencies {
 
     implementation("com.herohan:UVCAndroid:1.0.11")
     implementation("com.dimadesu.bondbunny:srtla-lib")
+    implementation(files("libs/mediamtx.aar"))
     implementation("com.google.code.gson:gson:2.11.0")
 
     implementation("androidx.media3:media3-exoplayer:1.8.0")
@@ -122,6 +123,42 @@ dependencies {
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+// Automatically build app/libs/mediamtx.aar from mediamtx-wrapper/ + pinned upstream MediaMTX archive
+// before preBuild, with Gradle input/output tracking so subsequent builds are UP-TO-DATE (0ms).
+val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
+    group = "build"
+    description = "Compile embedded MediaMTX (RTMP + SRT) Go wrapper into app/libs/mediamtx.aar"
+    workingDir = rootProject.projectDir
+    commandLine("bash", "${rootProject.projectDir}/scripts/build_mediamtx_aar.sh")
+
+    doFirst {
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        if (isWindows) {
+            val pathEntries = (System.getenv("PATH") ?: "").split(File.pathSeparator)
+            val hasBash = pathEntries.any { dir ->
+                File(dir, "bash.exe").isFile || File(dir, "bash").isFile
+            }
+            if (!hasBash) {
+                throw GradleException(
+                    "Building mediamtx.aar requires 'bash' on PATH. " +
+                        "On Windows, install Git for Windows (Git Bash) and add its bin directory to PATH, " +
+                        "or build from WSL."
+                )
+            }
+        }
+    }
+
+    inputs.file(rootProject.file("mediamtx-wrapper/mtxmobile.go"))
+    inputs.file(rootProject.file("mediamtx-wrapper/toolchain.env"))
+    inputs.file(rootProject.file("scripts/mediamtx_common.sh"))
+    inputs.file(rootProject.file("scripts/build_mediamtx_aar.sh"))
+    outputs.file(file("libs/mediamtx.aar"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(buildMediaMtxAar)
 }
 
 // Custom APK and AAB output names - create copy so Android Studio can still locate original

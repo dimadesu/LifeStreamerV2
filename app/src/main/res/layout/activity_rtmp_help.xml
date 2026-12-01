@@ -58,7 +58,7 @@
     <TextView
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:text="RTMP Server"
+      android:text="Built-in RTMP &amp; SRT Server (MediaMTX)"
       android:textSize="20sp"
       android:textStyle="bold"
       android:paddingTop="8dp"
@@ -67,7 +67,7 @@
     <TextView
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:text="The LifeStreamer app does not have a built-in RTMP server, but it can use any RTMP server it can reach. For most people, it would make sense to run an RTMP server app like MediaSrvr on the same device and stream something like an action camera over Wi-Fi to the MediaSrvr RTMP server app, and then play that stream with LifeStreamer."
+      android:text="LifeStreamer includes a built-in MediaMTX server that listens on RTMP port 1935 and SRT port 8890. Open the RTMP settings drawer (cog button next to RTMP SRC) and toggle on the built-in server. It will list copyable RTMP and SRT URLs for localhost and your active Wi-Fi / hotspot interfaces so you can stream an action camera directly to your phone."
       android:textSize="16sp"
       android:lineSpacingMultiplier="1.2"
       android:paddingBottom="16dp" />
