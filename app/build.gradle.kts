@@ -68,6 +68,7 @@ android {
     packaging {
         jniLibs {
             pickFirsts += setOf("**/*.so")
+            useLegacyPackaging = true
         }
     }
 
