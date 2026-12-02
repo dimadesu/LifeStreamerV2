@@ -84,6 +84,7 @@ class BluetoothAudioManager(
         if (!enabled) {
             // Cancel SCO orchestration and cleanup
             scoSwitchJob?.cancel()
+            scoStartedForPassthrough = false
 
             // Unregister SCO disconnect listeners BEFORE stopping SCO to prevent
             // duplicate recreateMicSource calls from disconnect callbacks/broadcasts
@@ -232,9 +233,13 @@ class BluetoothAudioManager(
             val audioInput = (streamerInstance as? IWithAudioSource)?.audioInput
             val currentSource = audioInput?.sourceFlow?.value
             if (currentSource is BluetoothAudioSource) {
-                Log.i(TAG, "SCO orchestration: audio source already Bluetooth - verifying")
-                verifyAndEmitUsingBtOrFail(1200)
-                return
+                if (scoOrchestrator.isScoActive()) {
+                    Log.i(TAG, "SCO orchestration: audio source already Bluetooth and SCO active - verifying")
+                    registerScoDisconnectReceiver(streamerInstance)
+                    verifyAndEmitUsingBtOrFail(1200)
+                    return
+                }
+                Log.i(TAG, "SCO orchestration: audio source is Bluetooth but SCO is inactive - restarting SCO")
             }
 
             Log.i(TAG, "SCO orchestration: starting negotiation for device id=${preferred?.id ?: -1}")
@@ -256,18 +261,22 @@ class BluetoothAudioManager(
                 }
             }
 
-            Log.i(TAG, "SCO orchestration: SCO connected - switching audio source to Bluetooth")
+            if (currentSource !is BluetoothAudioSource) {
+                Log.i(TAG, "SCO orchestration: SCO connected - switching audio source to Bluetooth")
 
-            // Switch to Bluetooth source
-            try {
-                (streamerInstance as? IWithAudioSource)?.setAudioSource(
-                    BluetoothAudioSourceFactory(preferred)
-                )
-                Log.i(TAG, "SCO orchestration: setAudioSource called for Bluetooth factory")
-            } catch (t: Throwable) {
-                Log.w(TAG, "SCO orchestration: setAudioSource failed: ${t.message}")
-                _scoStateFlow.tryEmit(ScoState.FAILED)
-                return
+                // Switch to Bluetooth source
+                try {
+                    (streamerInstance as? IWithAudioSource)?.setAudioSource(
+                        BluetoothAudioSourceFactory(preferred)
+                    )
+                    Log.i(TAG, "SCO orchestration: setAudioSource called for Bluetooth factory")
+                } catch (t: Throwable) {
+                    Log.w(TAG, "SCO orchestration: setAudioSource failed: ${t.message}")
+                    _scoStateFlow.tryEmit(ScoState.FAILED)
+                    return
+                }
+            } else {
+                Log.i(TAG, "SCO orchestration: SCO reconnected for existing Bluetooth audio source")
             }
 
             // Register disconnect monitoring and verify routing
@@ -323,11 +332,57 @@ class BluetoothAudioManager(
      */
     fun stopScoForPassthrough() {
         if (scoStartedForPassthrough) {
+            unregisterScoDisconnectReceiver()
             stopScoAndResetAudio()
             scoStartedForPassthrough = false
             _scoStateFlow.tryEmit(ScoState.IDLE)
             Log.i(TAG, "Stopped SCO that was started for passthrough")
         }
+    }
+
+    /**
+     * Check whether Bluetooth SCO / communication routing is currently active.
+     */
+    fun isScoActive(): Boolean = scoOrchestrator.isScoActive()
+
+    /**
+     * Tear down the Bluetooth communication device / SCO link if neither streaming,
+     * VU-meter preview capture, nor audio passthrough monitoring is actively using the BT mic,
+     * while keeping the user's BT mic preference enabled for the next stream or resume.
+     */
+    fun releaseScoIfIdle(streamer: ISingleStreamer?, isPassthroughRunning: Boolean, isReconnecting: Boolean = false) {
+        if (!BluetoothAudioConfig.isEnabled()) return
+        if (isReconnecting) {
+            Log.d(TAG, "releaseScoIfIdle: keeping SCO active during reconnection")
+            return
+        }
+
+        val audioInput = (streamer as? IWithAudioSource)?.audioInput
+        val currentSource = audioInput?.sourceFlow?.value
+        val isBtAudioSource = currentSource is BluetoothAudioSource
+        val isStreamOrCaptureUsingBt = isBtAudioSource &&
+            (audioInput?.isStreamingFlow?.value == true || audioInput?.isCapturingFlow?.value == true)
+
+        if (isStreamOrCaptureUsingBt || isPassthroughRunning) {
+            Log.d(
+                TAG,
+                "releaseScoIfIdle: keeping SCO active (streamOrCaptureUsingBt=$isStreamOrCaptureUsingBt, passthrough=$isPassthroughRunning)"
+            )
+            return
+        }
+
+        scoSwitchJob?.cancel()
+        // Unregister disconnect listeners BEFORE stopping SCO so our own idle teardown
+        // is not treated as an unexpected headset disconnect (which would flip the user toggle off).
+        unregisterScoDisconnectReceiver()
+        scoStartedForPassthrough = false
+
+        val hadScoActive = scoOrchestrator.isScoActive()
+        stopScoAndResetAudio()
+        if (hadScoActive) {
+            Log.i(TAG, "releaseScoIfIdle: no active stream/capture/passthrough using BT - stopped SCO/communication route")
+        }
+        _scoStateFlow.tryEmit(ScoState.IDLE)
     }
 
     /**

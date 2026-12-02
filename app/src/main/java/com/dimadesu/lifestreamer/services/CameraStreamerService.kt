@@ -440,6 +440,55 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 }
             }
         }
+
+        // Coordinate Bluetooth SCO / communication-device lifetime with actual audio usage
+        // (live stream, VU-meter preview capture, and audio passthrough monitoring) so the
+        // headset does not remain stuck in call mode when streaming stops or the source switches.
+        serviceScope.launch(Dispatchers.Default) {
+            val audioInput = (streamer as? IWithAudioSource)?.audioInput ?: return@launch
+            combine(
+                audioInput.isStreamingFlow,
+                audioInput.isCapturingFlow,
+                audioInput.sourceFlow,
+                _isPassthroughRunning,
+                _isReconnecting
+            ) { isAudioStreaming, isAudioCapturing, source, isPassthrough, isReconnecting ->
+                val isMicSource = source != null &&
+                    source !is IMediaProjectionSource &&
+                    source !is ExoPlayerAudioSource
+                val isBtSource = source is BluetoothAudioSource
+                Triple(
+                    (isAudioStreaming || isAudioCapturing) && isMicSource,
+                    (isAudioStreaming || isAudioCapturing) && isBtSource,
+                    isPassthrough to isReconnecting
+                )
+            }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { (micActive, btActive, passthroughAndReconnecting) ->
+                    val (isPassthrough, isReconnecting) = passthroughAndReconnecting
+                    if (!com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) return@collect
+                    if (!btActive && !isPassthrough) {
+                        if (micActive) {
+                            // Mic-based streaming/capture became active (e.g. UI resumed) while BT policy is enabled
+                            bluetoothAudioManager.onStreamingStarted(streamer)
+                        } else {
+                            // Brief grace delay so quick transitions (e.g. applyAudioConfigSafely
+                            // stopping & restarting capture, or passthrough toggle restarts) do not
+                            // tear down and renegotiate SCO unnecessarily.
+                            delay(400)
+                            bluetoothAudioManager.releaseScoIfIdle(
+                                streamer = streamer,
+                                isPassthroughRunning = _isPassthroughRunning.value,
+                                isReconnecting = _isReconnecting.value
+                            )
+                        }
+                    } else if (btActive && !bluetoothAudioManager.isScoActive()) {
+                        // BluetoothAudioSource resumed capture/streaming after SCO was released while idle
+                        bluetoothAudioManager.onStreamingStarted(streamer)
+                    }
+                }
+        }
     }
 
     private fun initNotificationPendingIntents() {
@@ -1570,10 +1619,12 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         // Check if using mic-based audio (not MediaProjection/ExoPlayer) - BT mic only applies to mic-based audio
         val currentAudioSource = (streamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value
         val isMediaProjectionAudio = currentAudioSource is IMediaProjectionSource || currentAudioSource is ExoPlayerAudioSource
-        
-        // Attempt SCO whenever mic-based audio is active (pre-stream and during streaming).
-        // Previously deferred pre-stream, but that left VU meters on built-in mic until stream start.
-        val effectiveIsStreaming = !isMediaProjectionAudio
+
+        // Attempt SCO only when mic-based audio is actively streaming or capturing (VU meter),
+        // so enabling BT while idle/backgrounded doesn't hold the headset in call mode prematurely.
+        val audioInput = (streamer as? IWithAudioSource)?.audioInput
+        val isAudioActive = isStreaming || audioInput?.isStreamingFlow?.value == true || audioInput?.isCapturingFlow?.value == true
+        val effectiveIsStreaming = isAudioActive && !isMediaProjectionAudio
         bluetoothAudioManager.applyPolicy(enabled, streamer, effectiveIsStreaming, sysAudioTransition = skipPassthroughRestart)
         
         if (isStreaming && isMediaProjectionAudio && enabled) {
@@ -1765,17 +1816,14 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 _isPassthroughRunning.tryEmit(false)
                 Log.i(TAG, "Audio passthrough stopped")
                 
-                // Keep SCO active if the streamer is already using BluetoothAudioSource —
-                // stopping SCO would fire a disconnect event and revert the stream source to
-                // built-in mic even though the BT toggle is still on.
-                val currentAudioSource = (streamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value
-                val isUsingBluetooth = currentAudioSource is BluetoothAudioSource
-
-                if (isUsingBluetooth) {
-                    Log.i(TAG, "Stream source is Bluetooth - keeping SCO active after passthrough stop")
-                } else {
-                    bluetoothAudioManager.stopScoForPassthrough()
-                }
+                // Keep SCO active only if the streamer is actively streaming or capturing (VU meter)
+                // with BluetoothAudioSource — stopping SCO while active would drop the BT route and
+                // revert the stream source to built-in mic even though the BT toggle is still on.
+                bluetoothAudioManager.releaseScoIfIdle(
+                    streamer = streamer,
+                    isPassthroughRunning = false,
+                    isReconnecting = _isReconnecting.value
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop audio passthrough: ${e.message}", e)
             }
