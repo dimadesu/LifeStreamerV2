@@ -197,7 +197,7 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
     private val bluetoothConnectPermissionRequest = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(replay = 0)
     // Bluetooth audio manager - handles all BT/SCO orchestration
     private val bluetoothAudioManager by lazy { 
-        com.dimadesu.lifestreamer.audio.BluetoothAudioManager(this, serviceScope, bluetoothConnectPermissionRequest) 
+        com.dimadesu.lifestreamer.audio.BluetoothAudioManager(this, serviceScope) 
     }
     // Service-wide streaming status for UI synchronization (shared enum)
     private val _serviceStreamStatus = MutableStateFlow(StreamStatus.NOT_STREAMING)

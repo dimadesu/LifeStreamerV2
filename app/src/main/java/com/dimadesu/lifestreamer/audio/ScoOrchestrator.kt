@@ -1,104 +1,126 @@
 package com.dimadesu.lifestreamer.audio
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothProfile
 
 /**
- * Helper class that centralizes SCO (Synchronous Connection Oriented) link orchestration
- * for Bluetooth HFP (Hands-Free Profile) audio routing.
- * 
- * SCO is the Bluetooth link type used for bidirectional voice audio between Android and
- * Bluetooth headsets. This orchestrator handles:
- * - Detecting available Bluetooth SCO input devices
- * - Ensuring required permissions (BLUETOOTH_CONNECT on Android 12+)
- * - Starting SCO and waiting for connection (using modern or legacy APIs)
- * - Checking headset profile connection state as fallback
- * 
- * On Android 12+ (API 31+), uses the modern setCommunicationDevice() API.
+ * Helper class that centralizes SCO / LE Audio link orchestration
+ * for Bluetooth HFP/BLE headset audio routing without requiring Bluetooth permissions.
+ *
+ * Uses AudioManager device queries and routing APIs (which only require MODIFY_AUDIO_SETTINGS):
+ * - Detecting available Bluetooth communication input & sink devices
+ * - Starting communication routing and waiting for connection (modern or legacy APIs)
+ *
+ * On Android 12+ (API 31+), uses setCommunicationDevice() with the Bluetooth sink device from
+ * availableCommunicationDevices (as required by Android's AudioService).
  * On older versions, uses the deprecated startBluetoothSco()/stopBluetoothSco() APIs.
- * 
- * @param context Application context for accessing system services
- * @param scope CoroutineScope for async operations
- * @param bluetoothConnectPermissionRequest Flow to request BLUETOOTH_CONNECT permission from UI
  */
 class ScoOrchestrator(
-    private val context: Context,
-    private val scope: CoroutineScope,
-    private val bluetoothConnectPermissionRequest: MutableSharedFlow<Unit>
+    private val context: Context
 ) {
     companion object {
         private const val TAG = "ScoOrchestrator"
+
+        /**
+         * Returns true if the AudioDeviceInfo type represents a Bluetooth voice/mic headset
+         * (classic Bluetooth SCO or Bluetooth LE Audio headset).
+         */
+        fun isBluetoothVoiceDeviceType(type: Int): Boolean {
+            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            ) {
+                return true
+            }
+            return false
+        }
     }
 
     /**
-     * Detect if a Bluetooth SCO input device is currently available.
-     * 
-     * @return AudioDeviceInfo for TYPE_BLUETOOTH_SCO input device, or null if none found
+     * Detect if a Bluetooth voice input device (SCO or BLE headset) is currently available.
+     * Used for AudioRecord.setPreferredDevice() (which expects an input/source device).
+     *
+     * @return AudioDeviceInfo for Bluetooth input device, or null if none found
      */
     fun detectBtInputDevice(): AudioDeviceInfo? {
         return try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             am?.getDevices(AudioManager.GET_DEVICES_INPUTS)
-                ?.firstOrNull { d -> try { d.isSource && d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO } catch (_: Throwable) { false } }
-        } catch (_: Throwable) { null }
+                ?.firstOrNull { d ->
+                    try {
+                        d.isSource && isBluetoothVoiceDeviceType(d.type)
+                    } catch (_: Throwable) {
+                        false
+                    }
+                }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /**
-     * Check if a Bluetooth headset is connected via HFP profile.
-     * This is a fallback check when AudioDeviceInfo detection fails.
-     * 
-     * @return true if headset profile is connected, false otherwise
+     * Detect an available Bluetooth communication sink (output) device on Android 12+.
+     * AudioManager.setCommunicationDevice() requires a sink device from availableCommunicationDevices;
+     * passing an input/source device throws IllegalArgumentException("device must have sink role").
      */
-    @SuppressLint("MissingPermission")
-    fun isHeadsetConnected(): Boolean {
-        try {
-            @Suppress("DEPRECATION")
-            val adapter = BluetoothAdapter.getDefaultAdapter() ?: return false
-            val state = adapter.getProfileConnectionState(BluetoothProfile.HEADSET)
-            return state == BluetoothProfile.STATE_CONNECTED
-        } catch (_: Throwable) { return false }
-    }
-
-    /**
-     * Ensure BLUETOOTH_CONNECT permission is granted (Android 12+).
-     * On older Android versions, always returns true.
-     * If permission is missing, emits a request to the UI via the shared flow.
-     * 
-     * @return true if permission is granted or not required, false if missing
-     */
-    fun ensurePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val granted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                try { bluetoothConnectPermissionRequest.tryEmit(Unit) } catch (_: Throwable) {}
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun detectBtCommunicationDevice(audioManager: AudioManager? = null): AudioDeviceInfo? {
+        return try {
+            val am = audioManager
+                ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?: return null
+            am.availableCommunicationDevices.firstOrNull { d ->
+                try {
+                    isBluetoothVoiceDeviceType(d.type)
+                } catch (_: Throwable) {
+                    false
+                }
             }
-            granted
-        } else true
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /**
-     * Check if Bluetooth SCO is currently active.
-     * On Android 12+, checks if a BT SCO device is set as communication device.
+     * Check if a Bluetooth headset capable of voice input is currently connected,
+     * using AudioManager APIs (no BLUETOOTH_CONNECT permission needed).
+     */
+    fun isHeadsetConnected(): Boolean {
+        if (detectBtInputDevice() != null) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && detectBtCommunicationDevice() != null) {
+            return true
+        }
+        return try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                ?.any { d ->
+                    try {
+                        d.isSink && isBluetoothVoiceDeviceType(d.type)
+                    } catch (_: Throwable) {
+                        false
+                    }
+                } ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Check if Bluetooth SCO / communication routing is currently active.
+     * On Android 12+, checks if a BT voice device is set as communication device (or legacy SCO is on).
      * On older versions, uses the deprecated isBluetoothScoOn property.
-     * 
-     * @return true if SCO audio is active, false otherwise
+     *
+     * @return true if Bluetooth voice routing is active, false otherwise
      */
     fun isScoActive(): Boolean {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            isScoActiveModern(audioManager)
+            isScoActiveModern(audioManager) || isScoActiveLegacy(audioManager)
         } else {
             isScoActiveLegacy(audioManager)
         }
@@ -108,29 +130,35 @@ class ScoOrchestrator(
     private fun isScoActiveModern(audioManager: AudioManager): Boolean {
         return try {
             val commDevice = audioManager.communicationDevice
-            commDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-        } catch (_: Throwable) { false }
+            commDevice != null && isBluetoothVoiceDeviceType(commDevice.type)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     @Suppress("DEPRECATION")
     private fun isScoActiveLegacy(audioManager: AudioManager): Boolean {
-        return try { audioManager.isBluetoothScoOn } catch (_: Throwable) { false }
+        return try {
+            audioManager.isBluetoothScoOn
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     /**
-     * Start Bluetooth SCO and wait for it to become active.
-     * On Android 12+, uses setCommunicationDevice() with the detected BT SCO device.
+     * Start Bluetooth SCO / communication routing and wait for it to become active.
+     * On Android 12+, uses setCommunicationDevice() with the detected BT sink communication device.
      * On older versions, uses the deprecated startBluetoothSco() and polls isBluetoothScoOn.
-     * 
+     *
      * @param timeoutMs Maximum time to wait for SCO activation in milliseconds
-     * @return true if SCO became active within timeout, false otherwise
+     * @return true if Bluetooth voice routing became active within timeout, false otherwise
      */
     suspend fun startScoAndWait(timeoutMs: Long): Boolean {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-        
+
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Try modern API first, fallback to legacy if it fails
-            val modernResult = startScoModern(audioManager)
+            val modernResult = startScoModern(audioManager, timeoutMs)
             if (modernResult) {
                 true
             } else {
@@ -143,13 +171,13 @@ class ScoOrchestrator(
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun startScoModern(audioManager: AudioManager): Boolean {
-        val btDevice = detectBtInputDevice()
-        if (btDevice == null) {
-            Log.w(TAG, "startScoModern: No BT SCO device found")
+    private suspend fun startScoModern(audioManager: AudioManager, timeoutMs: Long): Boolean {
+        val btCommDevice = detectBtCommunicationDevice(audioManager)
+        if (btCommDevice == null) {
+            Log.w(TAG, "startScoModern: No BT communication sink device found")
             return false
         }
-        
+
         // Set audio mode to communication BEFORE setting communication device
         // Some Samsung devices require this order
         if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) {
@@ -160,23 +188,39 @@ class ScoOrchestrator(
                 Log.w(TAG, "startScoModern: failed to set audio mode: ${e.message}")
             }
         }
-        
-        return try {
-            val result = audioManager.setCommunicationDevice(btDevice)
-            Log.i(TAG, "startScoModern: setCommunicationDevice result=$result for device=${btDevice.productName}")
+
+        val accepted = try {
+            val result = audioManager.setCommunicationDevice(btCommDevice)
+            Log.i(TAG, "startScoModern: setCommunicationDevice result=$result for device=${btCommDevice.productName}")
             result
         } catch (e: Throwable) {
             Log.e(TAG, "startScoModern: setCommunicationDevice failed: ${e.message}")
             false
         }
+
+        if (!accepted) return false
+
+        // Wait briefly until communicationDevice reflects the BT device
+        val waitLimit = minOf(timeoutMs, 2000L)
+        val deadline = System.currentTimeMillis() + waitLimit
+        while (System.currentTimeMillis() < deadline) {
+            if (isScoActiveModern(audioManager)) {
+                return true
+            }
+            delay(100)
+        }
+        // Even if communicationDevice hasn't updated yet, setCommunicationDevice returned true
+        return true
     }
 
     @Suppress("DEPRECATION")
     private suspend fun startScoLegacy(audioManager: AudioManager, timeoutMs: Long): Boolean {
         try {
-            try { audioManager.startBluetoothSco() } catch (_: Throwable) {}
+            try {
+                audioManager.startBluetoothSco()
+            } catch (_: Throwable) {}
             Log.i(TAG, "startScoLegacy: startBluetoothSco called")
-            
+
             val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 try {
@@ -195,8 +239,8 @@ class ScoOrchestrator(
     }
 
     /**
-     * Stop Bluetooth SCO without throwing exceptions.
-     * On Android 12+, uses clearCommunicationDevice().
+     * Stop Bluetooth SCO / communication routing without throwing exceptions.
+     * On Android 12+, calls clearCommunicationDevice() and also stops legacy SCO if active.
      * On older versions, uses the deprecated stopBluetoothSco().
      * Safe to call even if SCO was never started.
      */
@@ -205,6 +249,9 @@ class ScoOrchestrator(
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 stopScoModern(audioManager)
+                if (isScoActiveLegacy(audioManager)) {
+                    stopScoLegacy(audioManager)
+                }
             } else {
                 stopScoLegacy(audioManager)
             }

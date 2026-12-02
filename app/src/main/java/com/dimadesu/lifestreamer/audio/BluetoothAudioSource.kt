@@ -129,14 +129,16 @@ class BluetoothAudioSource(
                 // Start SCO - use modern API on Android S+, legacy on older versions
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        // On Android S+, use setCommunicationDevice()
-                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            val result = audioManager.setCommunicationDevice(device)
-                            android.util.Log.i("BluetoothAudioSource", "setCommunicationDevice result=$result for device=${device.productName}")
+                        // On Android S+, setCommunicationDevice() requires a sink communication device
+                        val commDevice = audioManager.availableCommunicationDevices.firstOrNull { d ->
+                            try { ScoOrchestrator.isBluetoothVoiceDeviceType(d.type) } catch (_: Throwable) { false }
+                        }
+                        if (commDevice != null) {
+                            val result = audioManager.setCommunicationDevice(commDevice)
+                            Log.i(TAG, "setCommunicationDevice result=$result for device=${commDevice.productName}")
                             scoStarted = result
                         } else {
-                            android.util.Log.w("BluetoothAudioSource", "BLUETOOTH_CONNECT permission not granted; cannot set communication device on S+")
+                            Log.w(TAG, "No BT communication sink device found in availableCommunicationDevices")
                         }
                     } else {
                         // On older versions, use deprecated startBluetoothSco()

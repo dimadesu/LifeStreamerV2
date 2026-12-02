@@ -162,14 +162,19 @@ class AudioPassthroughManager(
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
             
-            // If BT device is preferred, try to set it as communication device (API 31+)
-            // For older APIs, setPreferredDevice on AudioRecord (above) handles routing
+            // If BT device is preferred, try to set its sink counterpart as communication device (API 31+)
+            // For older APIs, startBluetoothSco (via ScoOrchestrator) + setPreferredDevice handles routing
             try {
                 val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (currentDevice != null) {
-                        audioManager.setCommunicationDevice(currentDevice)
-                        Log.i(TAG, "AudioManager.setCommunicationDevice set for: ${currentDevice.productName}")
+                        val commDevice = audioManager.availableCommunicationDevices.firstOrNull { d ->
+                            try { ScoOrchestrator.isBluetoothVoiceDeviceType(d.type) } catch (_: Throwable) { false }
+                        }
+                        if (commDevice != null) {
+                            audioManager.setCommunicationDevice(commDevice)
+                            Log.i(TAG, "AudioManager.setCommunicationDevice set for: ${commDevice.productName}")
+                        }
                     } else {
                         // Explicitly clear communication device to ensure built-in mic is used
                         try {
