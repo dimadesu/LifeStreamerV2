@@ -3864,8 +3864,12 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                     }
                     setAudioSourceBasedOnVideoSource()
 
-                    // Re-activate BT mic SCO if toggle is on (SCO was stopped while on RTMP source)
-                    if (_useBluetoothMic.value == true && !_useSystemAudioForCamera) {
+                    // Re-activate BT mic SCO if toggle is on and setAudioSourceBasedOnVideoSource()
+                    // did not already preserve and trigger an active BluetoothAudioSource (e.g. returning from RTMP)
+                    if (_useBluetoothMic.value == true &&
+                        !_useSystemAudioForCamera &&
+                        currentStreamer.audioInput.sourceFlow.value !is com.dimadesu.lifestreamer.audio.BluetoothAudioSource
+                    ) {
                         service?.triggerBluetoothMicActivation()
                     }
 
