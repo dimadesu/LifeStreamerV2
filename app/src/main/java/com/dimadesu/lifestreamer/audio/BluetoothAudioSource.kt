@@ -130,9 +130,7 @@ class BluetoothAudioSource(
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         // On Android S+, setCommunicationDevice() requires a sink communication device
-                        val commDevice = audioManager.availableCommunicationDevices.firstOrNull { d ->
-                            try { ScoOrchestrator.isBluetoothVoiceDeviceType(d.type) } catch (_: Throwable) { false }
-                        }
+                        val commDevice = ScoOrchestrator.findMatchingBtCommunicationDevice(audioManager, device)
                         if (commDevice != null) {
                             val result = audioManager.setCommunicationDevice(commDevice)
                             Log.i(TAG, "setCommunicationDevice result=$result for device=${commDevice.productName}")
@@ -209,7 +207,17 @@ class BluetoothAudioSource(
      */
     private fun stopScoIfNeeded() {
         if (!scoStarted) return
-        
+        scoStarted = false
+
+        // If Bluetooth mic policy is still enabled (e.g., AudioPassthroughManager is still
+        // monitoring BT mic, or BluetoothAudioSource is being recreated with new audio settings),
+        // do NOT tear down the process-wide communication device / SCO link here.
+        // BluetoothAudioManager owns tearing down SCO when BT mic is disabled or disconnected.
+        if (BluetoothAudioConfig.isEnabled()) {
+            Log.i(TAG, "stopScoIfNeeded: keeping communication device/SCO active because BT policy is still enabled")
+            return
+        }
+
         try {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -223,7 +231,6 @@ class BluetoothAudioSource(
                 android.util.Log.i("BluetoothAudioSource", "stopBluetoothSco called (pre-S)")
             }
             try { audioManager.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
-            scoStarted = false
         } catch (e: Throwable) {
             android.util.Log.w("BluetoothAudioSource", "Failed to stop SCO: ${e.message}")
         }

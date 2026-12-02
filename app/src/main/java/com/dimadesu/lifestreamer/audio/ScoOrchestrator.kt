@@ -39,6 +39,39 @@ class ScoOrchestrator(
             }
             return false
         }
+
+        /**
+         * Finds the Bluetooth sink device in availableCommunicationDevices matching [preferredInput]
+         * (by productName + type when multiple headsets are connected), falling back to the first
+         * available Bluetooth voice communication device.
+         */
+        @RequiresApi(Build.VERSION_CODES.S)
+        fun findMatchingBtCommunicationDevice(
+            audioManager: AudioManager,
+            preferredInput: AudioDeviceInfo? = null
+        ): AudioDeviceInfo? {
+            val candidates = try {
+                audioManager.availableCommunicationDevices.filter { d ->
+                    try { isBluetoothVoiceDeviceType(d.type) } catch (_: Throwable) { false }
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            if (candidates.isEmpty()) return null
+            if (preferredInput != null) {
+                val targetName = try { preferredInput.productName?.toString() } catch (_: Throwable) { null }
+                val targetType = try { preferredInput.type } catch (_: Throwable) { -1 }
+                if (!targetName.isNullOrEmpty()) {
+                    candidates.firstOrNull {
+                        it.type == targetType && it.productName?.toString() == targetName
+                    }?.let { return it }
+                    candidates.firstOrNull {
+                        it.productName?.toString() == targetName
+                    }?.let { return it }
+                }
+            }
+            return candidates.first()
+        }
     }
 
     /**
@@ -69,18 +102,15 @@ class ScoOrchestrator(
      * passing an input/source device throws IllegalArgumentException("device must have sink role").
      */
     @RequiresApi(Build.VERSION_CODES.S)
-    fun detectBtCommunicationDevice(audioManager: AudioManager? = null): AudioDeviceInfo? {
+    fun detectBtCommunicationDevice(
+        audioManager: AudioManager? = null,
+        preferredInput: AudioDeviceInfo? = BluetoothAudioConfig.getPreferredDevice()
+    ): AudioDeviceInfo? {
         return try {
             val am = audioManager
                 ?: (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
                 ?: return null
-            am.availableCommunicationDevices.firstOrNull { d ->
-                try {
-                    isBluetoothVoiceDeviceType(d.type)
-                } catch (_: Throwable) {
-                    false
-                }
-            }
+            findMatchingBtCommunicationDevice(am, preferredInput)
         } catch (_: Throwable) {
             null
         }

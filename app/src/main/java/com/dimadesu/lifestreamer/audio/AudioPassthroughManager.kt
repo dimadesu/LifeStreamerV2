@@ -162,21 +162,20 @@ class AudioPassthroughManager(
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
             
-            // If BT device is preferred, try to set its sink counterpart as communication device (API 31+)
-            // For older APIs, startBluetoothSco (via ScoOrchestrator) + setPreferredDevice handles routing
+            // If BT device is preferred, ensure its sink counterpart is active as communication device (API 31+).
+            // Note: Clearing communication device is owned by BluetoothAudioManager so stopping or
+            // restarting passthrough never drops an active Bluetooth mic route used by the live stream.
             try {
                 val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (currentDevice != null) {
-                        val commDevice = audioManager.availableCommunicationDevices.firstOrNull { d ->
-                            try { ScoOrchestrator.isBluetoothVoiceDeviceType(d.type) } catch (_: Throwable) { false }
-                        }
+                        val commDevice = ScoOrchestrator.findMatchingBtCommunicationDevice(audioManager, currentDevice)
                         if (commDevice != null) {
                             audioManager.setCommunicationDevice(commDevice)
                             Log.i(TAG, "AudioManager.setCommunicationDevice set for: ${commDevice.productName}")
                         }
-                    } else {
-                        // Explicitly clear communication device to ensure built-in mic is used
+                    } else if (!BluetoothAudioConfig.isEnabled()) {
+                        // Explicitly clear communication device only when BT mic policy is disabled
                         try {
                             audioManager.clearCommunicationDevice()
                             Log.i(TAG, "AudioManager.clearCommunicationDevice called (ensuring built-in mic)")
@@ -186,8 +185,8 @@ class AudioPassthroughManager(
                     }
                 } else if (audioManager != null) {
                     // For API < 31: rely on setPreferredDevice on AudioRecord
-                    // If no preferred device, ensure Bluetooth SCO is stopped and mode is normal
-                    if (currentDevice == null) {
+                    // If no preferred device and BT policy is disabled, ensure Bluetooth SCO is stopped
+                    if (currentDevice == null && !BluetoothAudioConfig.isEnabled()) {
                         try {
                             @Suppress("DEPRECATION")
                             audioManager.stopBluetoothSco()
@@ -286,18 +285,12 @@ class AudioPassthroughManager(
             Log.w(TAG, "Error stopping AudioTrack: ${e.message}")
         }
         audioTrack = null
-        
-        // Clear communication device if it was set (API 31+ only)
-        try {
-            if (preferredDevice != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                audioManager?.clearCommunicationDevice()
-                Log.i(TAG, "AudioManager.clearCommunicationDevice called")
-            }
-        } catch (e: Throwable) {
-            Log.w(TAG, "Failed to clear communication device: ${e.message}")
-        }
-        
+
+        // Note: Do NOT call audioManager.clearCommunicationDevice() here.
+        // clearCommunicationDevice() is process-wide and would drop the Bluetooth mic route for an
+        // active live stream when the user turns off audio monitoring or changes sample rate/channels.
+        // Communication device / SCO teardown is managed centrally by BluetoothAudioManager.
+
         Log.i(TAG, "Audio passthrough stopped")
     }
 

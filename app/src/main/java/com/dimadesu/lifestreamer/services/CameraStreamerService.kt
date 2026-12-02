@@ -1595,14 +1595,16 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                     // Stop current passthrough - ensure complete cleanup
                     audioPassthroughManager.stop()
                     _isPassthroughRunning.tryEmit(false)
-                    bluetoothAudioManager.stopScoForPassthrough()
+                    if (!enabled) {
+                        bluetoothAudioManager.stopScoForPassthrough()
+                    }
                     Log.i(TAG, "Stopped passthrough, waiting for complete cleanup")
-                    
-                    // Longer wait to ensure AudioRecord is fully released and communication device is cleared
+
+                    // Longer wait to ensure AudioRecord is fully released (and communication device cleared when disabling)
                     delay(500)
-                    
-                    // Start fresh with new BT config (this can take up to 6s for SCO + verification)
-                    val scoSuccess = bluetoothAudioManager.startScoForPassthrough()
+
+                    // Start fresh with new BT config (when enabled=false, startScoForPassthrough returns false immediately)
+                    val scoSuccess = if (enabled) bluetoothAudioManager.startScoForPassthrough() else false
                     
                     // Give Android extra time to fully update audio routing after SCO
                     if (scoSuccess) {
