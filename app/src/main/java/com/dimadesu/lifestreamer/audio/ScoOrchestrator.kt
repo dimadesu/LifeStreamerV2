@@ -219,6 +219,11 @@ class ScoOrchestrator(
             }
         }
 
+        if (audioManager.communicationDevice?.id == btCommDevice.id) {
+            Log.i(TAG, "startScoModern: communication device already active for ${btCommDevice.productName}")
+            return true
+        }
+
         val accepted = try {
             val result = audioManager.setCommunicationDevice(btCommDevice)
             Log.i(TAG, "startScoModern: setCommunicationDevice result=$result for device=${btCommDevice.productName}")
@@ -246,6 +251,11 @@ class ScoOrchestrator(
     @Suppress("DEPRECATION")
     private suspend fun startScoLegacy(audioManager: AudioManager, timeoutMs: Long): Boolean {
         try {
+            if (isScoActiveLegacy(audioManager)) {
+                Log.i(TAG, "startScoLegacy: SCO is already active, skipping duplicate startBluetoothSco()")
+                return true
+            }
+
             try {
                 audioManager.startBluetoothSco()
             } catch (_: Throwable) {}

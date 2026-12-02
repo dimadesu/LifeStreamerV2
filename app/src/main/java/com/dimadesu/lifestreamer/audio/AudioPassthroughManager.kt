@@ -170,7 +170,7 @@ class AudioPassthroughManager(
                 if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (currentDevice != null) {
                         val commDevice = ScoOrchestrator.findMatchingBtCommunicationDevice(audioManager, currentDevice)
-                        if (commDevice != null) {
+                        if (commDevice != null && audioManager.communicationDevice?.id != commDevice.id) {
                             audioManager.setCommunicationDevice(commDevice)
                             Log.i(TAG, "AudioManager.setCommunicationDevice set for: ${commDevice.productName}")
                         }

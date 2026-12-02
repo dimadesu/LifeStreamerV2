@@ -132,18 +132,32 @@ class BluetoothAudioSource(
                         // On Android S+, setCommunicationDevice() requires a sink communication device
                         val commDevice = ScoOrchestrator.findMatchingBtCommunicationDevice(audioManager, device)
                         if (commDevice != null) {
-                            val result = audioManager.setCommunicationDevice(commDevice)
-                            Log.i(TAG, "setCommunicationDevice result=$result for device=${commDevice.productName}")
-                            scoStarted = result
+                            val currentComm = audioManager.communicationDevice
+                            if (currentComm?.id == commDevice.id) {
+                                Log.d(TAG, "Communication device already active for ${commDevice.productName}")
+                                scoStarted = true
+                            } else {
+                                val result = audioManager.setCommunicationDevice(commDevice)
+                                Log.i(TAG, "setCommunicationDevice result=$result for device=${commDevice.productName}")
+                                scoStarted = result
+                            }
                         } else {
                             Log.w(TAG, "No BT communication sink device found in availableCommunicationDevices")
                         }
                     } else {
-                        // On older versions, use deprecated startBluetoothSco()
-                        android.util.Log.i("BluetoothAudioSource", "Calling startBluetoothSco() (pre-S)")
+                        // On older versions, avoid duplicate startBluetoothSco() calls when SCO is already on
+                        // (some older Android builds reference-count SCO starts per client).
                         @Suppress("DEPRECATION")
-                        audioManager.startBluetoothSco()
-                        scoStarted = true
+                        val alreadyOn = try { audioManager.isBluetoothScoOn } catch (_: Throwable) { false }
+                        if (alreadyOn) {
+                            Log.d(TAG, "Bluetooth SCO already active (pre-S), skipping duplicate startBluetoothSco()")
+                            scoStarted = true
+                        } else {
+                            Log.i(TAG, "Calling startBluetoothSco() (pre-S)")
+                            @Suppress("DEPRECATION")
+                            audioManager.startBluetoothSco()
+                            scoStarted = true
+                        }
                     }
                 } catch (e: Throwable) {
                     android.util.Log.w("BluetoothAudioSource", "Failed to start SCO: ${e.message}")
