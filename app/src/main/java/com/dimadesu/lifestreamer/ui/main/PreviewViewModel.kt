@@ -1491,6 +1491,10 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                                                 _useBluetoothMic.postValue(false)
                                                 try { _toastMessageLiveData.postValue("Bluetooth mic disconnected") } catch (_: Throwable) {}
                                             }
+                                            com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.PREEMPTED -> {
+                                                _useBluetoothMic.postValue(false)
+                                                try { _toastMessageLiveData.postValue("Switched from Bluetooth mic to external audio") } catch (_: Throwable) {}
+                                            }
                                             else -> {}
                                         }
                                     } catch (_: Throwable) {}

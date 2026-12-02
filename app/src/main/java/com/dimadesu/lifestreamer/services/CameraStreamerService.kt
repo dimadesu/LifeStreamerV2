@@ -483,11 +483,12 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 }
         }
 
-        // If Bluetooth SCO disconnects or fails unexpectedly while audio passthrough monitoring
-        // is active, restart passthrough on the default/wired mic even when the UI is unbound.
+        // If Bluetooth SCO disconnects, is preempted, or fails unexpectedly while audio passthrough
+        // monitoring is active, restart passthrough on the default/wired mic even when the UI is unbound.
         serviceScope.launch(Dispatchers.Default) {
             bluetoothAudioManager.scoStateFlow.collect { state ->
                 val isUnexpectedDrop = state == com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.DISCONNECTED ||
+                    state == com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.PREEMPTED ||
                     state == com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.FAILED
                 if (isUnexpectedDrop && _isPassthroughRunning.value && passthroughRestartJob?.isActive != true) {
                     Log.i(TAG, "SCO state=$state while passthrough active - restarting passthrough on non-BT mic")

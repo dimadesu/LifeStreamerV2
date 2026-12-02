@@ -59,7 +59,7 @@ class BluetoothAudioManager(
     /**
      * SCO negotiation state exposed to UI
      */
-    enum class ScoState { IDLE, TRYING, USING_BT, FAILED, DISCONNECTED }
+    enum class ScoState { IDLE, TRYING, USING_BT, FAILED, DISCONNECTED, PREEMPTED }
 
     private val _scoStateFlow = MutableStateFlow(ScoState.IDLE)
     val scoStateFlow: StateFlow<ScoState> = _scoStateFlow.asStateFlow()
@@ -476,10 +476,10 @@ class BluetoothAudioManager(
                                     TAG,
                                     "Communication device preempted by non-BT device (type=${device.type}, name=${device.productName}) - reverting to microphone source"
                                 )
-                                handleScoDisconnect(activeStreamer ?: streamerInstance)
+                                handleScoDisconnect(activeStreamer ?: streamerInstance, preempted = true)
                             } else {
                                 Log.i(TAG, "Communication device cleared (null) while USING_BT - reverting to microphone source")
-                                handleScoDisconnect(activeStreamer ?: streamerInstance)
+                                handleScoDisconnect(activeStreamer ?: streamerInstance, preempted = false)
                             }
                         }
                     }
@@ -493,15 +493,15 @@ class BluetoothAudioManager(
     }
 
     /**
-     * Handle SCO disconnection by disabling BT policy, unregistering listeners, and reverting
-     * to the default/wired microphone source. Self-contained so background streams (when UI is
-     * unbound) also clear [BluetoothAudioConfig] and do not re-trigger SCO negotiation.
+     * Handle SCO disconnection or route preemption by disabling BT policy, unregistering listeners,
+     * and reverting to the default/wired microphone source. Self-contained so background streams
+     * (when UI is unbound) also clear [BluetoothAudioConfig] and do not re-trigger SCO negotiation.
      */
-    private fun handleScoDisconnect(streamerInstance: ISingleStreamer?) {
+    private fun handleScoDisconnect(streamerInstance: ISingleStreamer?, preempted: Boolean = false) {
         if (isHandlingDisconnect) return
         isHandlingDisconnect = true
         clearPolicyAndCallbacks()
-        _scoStateFlow.tryEmit(ScoState.DISCONNECTED)
+        _scoStateFlow.tryEmit(if (preempted) ScoState.PREEMPTED else ScoState.DISCONNECTED)
         val targetStreamer = streamerInstance ?: activeStreamer
         scope.launch(Dispatchers.Default) {
             try {
