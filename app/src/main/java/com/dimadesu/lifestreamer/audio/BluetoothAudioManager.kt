@@ -340,9 +340,6 @@ class BluetoothAudioManager(
         }
         BluetoothAudioConfig.setPreferredDevice(btDevice)
 
-        // Set audio mode for better routing
-        setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
-
         // Verify routing before marking passthrough SCO active
         registerScoDisconnectReceiver(activeStreamer)
         if (!verifyAndEmitUsingBt(2000)) {
@@ -373,6 +370,14 @@ class BluetoothAudioManager(
      * Check whether Bluetooth SCO / communication routing is currently active.
      */
     fun isScoActive(): Boolean = scoOrchestrator.isScoActive()
+
+    /**
+     * Ensure Bluetooth SCO / communication routing is cleared and audio mode is NORMAL.
+     * Used by callers such as passthrough startup when Bluetooth mic policy is disabled.
+     */
+    fun ensureScoStopped() {
+        stopScoAndResetAudio()
+    }
 
     /**
      * Tear down the Bluetooth communication device / SCO link if neither streaming,

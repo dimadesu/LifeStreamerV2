@@ -1781,34 +1781,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 val scoSuccess = if (btEnabled) {
                     bluetoothAudioManager.startScoForPassthrough()
                 } else {
-                    // Ensure audio mode is NORMAL and communication device is cleared when not using BT
-                    // This prevents AudioRecord from routing to BT if mode/device was left set from previous operation
-                    try {
-                        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                        if (audioManager != null) {
-                            // Stop any SCO that might be running - use API-appropriate method
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                // On Android S+, just clear communication device (no SCO to stop)
-                                try {
-                                    audioManager.clearCommunicationDevice()
-                                    Log.i(TAG, "Cleared communication device (BT disabled, S+)")
-                                } catch (_: Exception) {}
-                            } else {
-                                // On older versions (API < 31), just stop SCO and set normal mode
-                                // clearCommunicationDevice() doesn't exist before API 31
-                                try { 
-                                    @Suppress("DEPRECATION")
-                                    audioManager.stopBluetoothSco() 
-                                    Log.i(TAG, "Stopped Bluetooth SCO (BT disabled, pre-S)")
-                                } catch (_: Exception) {}
-                            }
-                            // Set mode to NORMAL
-                            audioManager.mode = AudioManager.MODE_NORMAL
-                            Log.i(TAG, "Set audio mode to NORMAL (BT disabled)")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to reset audio routing: ${e.message}")
-                    }
+                    // Ensure audio mode is NORMAL and communication device / SCO is cleared when not using BT.
+                    bluetoothAudioManager.ensureScoStopped()
                     false
                 }
                 

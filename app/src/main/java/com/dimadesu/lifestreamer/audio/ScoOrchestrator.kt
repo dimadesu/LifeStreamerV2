@@ -252,6 +252,15 @@ class ScoOrchestrator(
     @Suppress("DEPRECATION")
     private suspend fun startScoLegacy(audioManager: AudioManager, timeoutMs: Long): Boolean {
         try {
+            if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) {
+                try {
+                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                    Log.i(TAG, "startScoLegacy: set audio mode to MODE_IN_COMMUNICATION")
+                } catch (e: Throwable) {
+                    Log.w(TAG, "startScoLegacy: failed to set audio mode: ${e.message}")
+                }
+            }
+
             if (isScoActiveLegacy(audioManager)) {
                 Log.i(TAG, "startScoLegacy: SCO is already active, skipping duplicate startBluetoothSco()")
                 return true

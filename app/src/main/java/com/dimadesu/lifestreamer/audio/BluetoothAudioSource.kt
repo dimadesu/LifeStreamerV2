@@ -2,7 +2,6 @@ package com.dimadesu.lifestreamer.audio
 
 import android.Manifest
 import android.content.Context
-import android.media.AudioManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -62,7 +61,6 @@ class BluetoothAudioSource(
     override val isStreamingFlow = _isStreamingFlow.asStateFlow()
 
     private var currentConfig: AudioSourceConfig? = null
-    private var scoStarted = false
 
     /**
      * Returns the actual hardware input device Android has routed this AudioRecord to (API 23+).
@@ -191,60 +189,10 @@ class BluetoothAudioSource(
     override suspend fun startStream() {
         val ar = requireNotNull(audioRecord) { "Audio source is not configured" }
         if (ar.recordingState == AudioRecord.RECORDSTATE_RECORDING) return
-        // If a Bluetooth SCO device is preferred, attempt to start SCO and route audio.
-        try {
-            currentPreferredDevice?.let { device ->
-                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                // Do not change AudioManager.mode here; keep MODE_NORMAL to avoid residual routing issues
 
-                // Start SCO - use modern API on Android S+, legacy on older versions
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        // On Android S+, setCommunicationDevice() requires a sink communication device
-                        val commDevice = ScoOrchestrator.findMatchingBtCommunicationDevice(audioManager, device)
-                        if (commDevice != null) {
-                            val currentComm = audioManager.communicationDevice
-                            if (currentComm?.id == commDevice.id) {
-                                Log.d(TAG, "Communication device already active for ${commDevice.productName}")
-                                scoStarted = true
-                            } else {
-                                val result = audioManager.setCommunicationDevice(commDevice)
-                                Log.i(TAG, "setCommunicationDevice result=$result for device=${commDevice.productName}")
-                                scoStarted = result
-                            }
-                        } else {
-                            Log.w(TAG, "No BT communication sink device found in availableCommunicationDevices")
-                        }
-                    } else {
-                        // On older versions, avoid duplicate startBluetoothSco() calls when SCO is already on
-                        // (some older Android builds reference-count SCO starts per client).
-                        @Suppress("DEPRECATION")
-                        val alreadyOn = try { audioManager.isBluetoothScoOn } catch (_: Throwable) { false }
-                        if (alreadyOn) {
-                            Log.d(TAG, "Bluetooth SCO already active (pre-S), skipping duplicate startBluetoothSco()")
-                            scoStarted = true
-                        } else {
-                            Log.i(TAG, "Calling startBluetoothSco() (pre-S)")
-                            @Suppress("DEPRECATION")
-                            audioManager.startBluetoothSco()
-                            scoStarted = true
-                        }
-                    }
-                } catch (e: Throwable) {
-                    android.util.Log.w("BluetoothAudioSource", "Failed to start SCO: ${e.message}")
-                }
-            }
-        } catch (_: Throwable) {}
-        
-        // If we started SCO on pre-S, wait for it to become connected before starting recording.
-        if (scoStarted && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            val connected = waitForScoConnected(context, 3000)
-            if (!connected) {
-                // SCO didn't connect in time; still try to record but log.
-                try { android.util.Log.w("BluetoothAudioSource", "SCO did not connect before timeout") } catch (_: Throwable) {}
-            }
-        }
-
+        // SCO / communication-device routing and AudioManager.mode are owned centrally by
+        // BluetoothAudioManager / ScoOrchestrator; this source only manages AudioRecord
+        // and its preferred device routing.
         ar.startRecording()
         _isStreamingFlow.tryEmit(true)
         getRoutedDevice()?.let { routed ->
@@ -252,31 +200,11 @@ class BluetoothAudioSource(
         }
     }
 
-    /**
-     * Wait for SCO to become connected (legacy API only, pre-Android S).
-     * Uses deprecated isBluetoothScoOn property which is only used on older Android versions.
-     */
-    @Suppress("DEPRECATION")
-    private suspend fun waitForScoConnected(context: Context, timeoutMs: Long): Boolean {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                if (audioManager.isBluetoothScoOn) return true
-            } catch (_: Throwable) {}
-            kotlinx.coroutines.delay(200)
-        }
-        return false
-    }
-
     override suspend fun stopStream() {
         val ar = audioRecord ?: return
         if (ar.recordingState != AudioRecord.RECORDSTATE_RECORDING) return
         ar.stop()
         _isStreamingFlow.tryEmit(false)
-
-        // Stop SCO if we started it
-        stopScoIfNeeded()
     }
 
     override fun release() {
@@ -296,45 +224,6 @@ class BluetoothAudioSource(
         audioRecord?.release()
         audioRecord = null
         currentConfig = null
-        // Ensure SCO stopped on release (when BT policy is disabled)
-        stopScoIfNeeded()
-        scoStarted = false
-    }
-
-    /**
-     * Stop SCO/communication device if we started it.
-     * Uses modern API on Android S+, legacy on older versions.
-     */
-    private fun stopScoIfNeeded() {
-        if (!scoStarted) return
-
-        // If Bluetooth mic policy is still enabled (e.g., AudioPassthroughManager is still
-        // monitoring BT mic, or BluetoothAudioSource is being recreated with new audio settings),
-        // do NOT tear down the process-wide communication device / SCO link here.
-        // Keep scoStarted = true until release() or policy disable so a later release() after
-        // policy disable can still clean up if needed.
-        if (BluetoothAudioConfig.isEnabled()) {
-            Log.i(TAG, "stopScoIfNeeded: keeping communication device/SCO active because BT policy is still enabled")
-            return
-        }
-        scoStarted = false
-
-        try {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // On Android S+, use clearCommunicationDevice()
-                audioManager.clearCommunicationDevice()
-                Log.i(TAG, "clearCommunicationDevice called")
-            } else {
-                // On older versions, use deprecated stopBluetoothSco()
-                @Suppress("DEPRECATION")
-                audioManager.stopBluetoothSco()
-                Log.i(TAG, "stopBluetoothSco called (pre-S)")
-            }
-            try { audioManager.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
-        } catch (e: Throwable) {
-            Log.w(TAG, "Failed to stop SCO: ${e.message}")
-        }
     }
 
     override fun fillAudioFrame(buffer: ByteBuffer): Long {
