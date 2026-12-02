@@ -279,9 +279,13 @@ class BluetoothAudioManager(
                 Log.i(TAG, "SCO orchestration: SCO reconnected for existing Bluetooth audio source")
             }
 
-            // Register disconnect monitoring and verify routing
+        // Register disconnect monitoring and verify routing
             registerScoDisconnectReceiver(streamerInstance)
-            verifyAndEmitUsingBtOrFail(2000)
+            if (!verifyAndEmitUsingBtOrFail(2000)) {
+                unregisterScoDisconnectReceiver()
+                stopScoAndResetAudio()
+                recreateMicSource(streamerInstance)
+            }
         }
     }
 
@@ -316,14 +320,18 @@ class BluetoothAudioManager(
         }
         BluetoothAudioConfig.setPreferredDevice(btDevice)
 
-        scoStartedForPassthrough = true
-        Log.i(TAG, "Passthrough SCO: connected successfully")
-
         // Set audio mode for better routing
         setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
 
-        // Verify routing
-        verifyAndEmitUsingBtOrFail(2000)
+        // Verify routing before marking passthrough SCO active
+        if (!verifyAndEmitUsingBtOrFail(2000)) {
+            stopScoAndResetAudio()
+            BluetoothAudioConfig.setPreferredDevice(null)
+            return false
+        }
+
+        scoStartedForPassthrough = true
+        Log.i(TAG, "Passthrough SCO: connected and verified successfully")
         return true
     }
 
@@ -400,13 +408,12 @@ class BluetoothAudioManager(
         while (System.currentTimeMillis() < deadline) {
             attempt++
             val isScoActive = try { scoOrchestrator.isScoActive() } catch (_: Throwable) { false }
-            val btDevice = try { scoOrchestrator.detectBtInputDevice() } catch (_: Throwable) { null }
 
-            Log.d(TAG, "verifyAndEmitUsingBtOrFail: attempt=$attempt isScoActive=$isScoActive btDeviceId=${btDevice?.id ?: -1}")
+            Log.d(TAG, "verifyAndEmitUsingBtOrFail: attempt=$attempt isScoActive=$isScoActive")
 
-            if (isScoActive || btDevice != null) {
+            if (isScoActive) {
                 _scoStateFlow.tryEmit(ScoState.USING_BT)
-                Log.i(TAG, "verifyAndEmitUsingBtOrFail: confirmed SCO routing - emitted USING_BT")
+                Log.i(TAG, "verifyAndEmitUsingBtOrFail: confirmed active SCO/communication routing - emitted USING_BT")
                 return true
             }
             delay(pollMs)

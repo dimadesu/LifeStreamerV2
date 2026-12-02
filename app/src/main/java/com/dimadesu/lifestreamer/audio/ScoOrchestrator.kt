@@ -235,7 +235,7 @@ class ScoOrchestrator(
 
         if (!accepted) return false
 
-        // Wait briefly until communicationDevice reflects the BT device
+        // Wait until communicationDevice actually reflects the BT device
         val waitLimit = minOf(timeoutMs, 2000L)
         val deadline = System.currentTimeMillis() + waitLimit
         while (System.currentTimeMillis() < deadline) {
@@ -244,8 +244,9 @@ class ScoOrchestrator(
             }
             delay(100)
         }
-        // Even if communicationDevice hasn't updated yet, setCommunicationDevice returned true
-        return true
+        Log.w(TAG, "startScoModern: communicationDevice did not switch to BT within ${waitLimit}ms")
+        stopScoModern(audioManager)
+        return false
     }
 
     @Suppress("DEPRECATION")
