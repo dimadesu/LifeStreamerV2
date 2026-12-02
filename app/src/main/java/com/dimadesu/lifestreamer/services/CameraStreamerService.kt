@@ -3,13 +3,7 @@ package com.dimadesu.lifestreamer.services
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import kotlinx.coroutines.sync.Mutex
-import androidx.core.content.ContextCompat
-import android.content.pm.PackageManager
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import android.os.Binder
@@ -56,7 +50,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
-import com.dimadesu.lifestreamer.audio.ScoOrchestrator
 import io.github.thibaultbee.streampack.core.elements.endpoints.DualEndpoint
 import io.github.thibaultbee.streampack.core.elements.endpoints.DualEndpointFactory
 import io.github.thibaultbee.streampack.core.elements.endpoints.DynamicEndpointFactory

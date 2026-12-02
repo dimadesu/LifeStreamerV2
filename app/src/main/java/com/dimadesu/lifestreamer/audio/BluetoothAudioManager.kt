@@ -367,9 +367,9 @@ class BluetoothAudioManager(
 
         val audioInput = (streamer as? IWithAudioSource)?.audioInput
         val currentSource = audioInput?.sourceFlow?.value
-        val isBtAudioSource = currentSource is BluetoothAudioSource
-        val isStreamOrCaptureUsingBt = isBtAudioSource &&
-            (audioInput?.isStreamingFlow?.value == true || audioInput?.isCapturingFlow?.value == true)
+        val isStreamOrCaptureUsingBt = audioInput != null &&
+            currentSource is BluetoothAudioSource &&
+            (audioInput.isStreamingFlow.value || audioInput.isCapturingFlow.value)
 
         if (isStreamOrCaptureUsingBt || isPassthroughRunning) {
             Log.d(

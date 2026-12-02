@@ -23,10 +23,7 @@ import io.github.thibaultbee.streampack.core.elements.interfaces.Releasable
 import io.github.thibaultbee.streampack.core.utils.InternalStreamPackApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
-import kotlin.coroutines.resume
 
 /**
  * App-level Bluetooth-backed audio source that implements the StreamPack public/internal
@@ -211,8 +208,9 @@ class BluetoothAudioSource(
         audioRecord?.release()
         audioRecord = null
         currentConfig = null
-        // Ensure SCO stopped on release
+        // Ensure SCO stopped on release (when BT policy is disabled)
         stopScoIfNeeded()
+        scoStarted = false
     }
 
     /**
@@ -221,32 +219,33 @@ class BluetoothAudioSource(
      */
     private fun stopScoIfNeeded() {
         if (!scoStarted) return
-        scoStarted = false
 
         // If Bluetooth mic policy is still enabled (e.g., AudioPassthroughManager is still
         // monitoring BT mic, or BluetoothAudioSource is being recreated with new audio settings),
         // do NOT tear down the process-wide communication device / SCO link here.
-        // BluetoothAudioManager owns tearing down SCO when BT mic is disabled or disconnected.
+        // Keep scoStarted = true until release() or policy disable so a later release() after
+        // policy disable can still clean up if needed.
         if (BluetoothAudioConfig.isEnabled()) {
             Log.i(TAG, "stopScoIfNeeded: keeping communication device/SCO active because BT policy is still enabled")
             return
         }
+        scoStarted = false
 
         try {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // On Android S+, use clearCommunicationDevice()
                 audioManager.clearCommunicationDevice()
-                android.util.Log.i("BluetoothAudioSource", "clearCommunicationDevice called")
+                Log.i(TAG, "clearCommunicationDevice called")
             } else {
                 // On older versions, use deprecated stopBluetoothSco()
                 @Suppress("DEPRECATION")
                 audioManager.stopBluetoothSco()
-                android.util.Log.i("BluetoothAudioSource", "stopBluetoothSco called (pre-S)")
+                Log.i(TAG, "stopBluetoothSco called (pre-S)")
             }
             try { audioManager.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
         } catch (e: Throwable) {
-            android.util.Log.w("BluetoothAudioSource", "Failed to stop SCO: ${e.message}")
+            Log.w(TAG, "Failed to stop SCO: ${e.message}")
         }
     }
 
