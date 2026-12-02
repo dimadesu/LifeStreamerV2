@@ -14,7 +14,8 @@ data class AudioDebugInfo(
     val noiseSuppression: Boolean?,    // NS enabled (null if no active recording)
     val acousticEchoCanceler: Boolean?, // AEC enabled (null if no active recording)
     val automaticGainControl: Boolean?,  // AGC enabled (null if no active recording)
-    val hasActiveRecording: Boolean = false // Whether we have actual system data
+    val hasActiveRecording: Boolean = false, // Whether we have actual system data
+    val routedDevice: String? = null // Actual hardware input device routed by Android (API 23/24+)
 ) {
     /**
      * Returns human-readable bit format string or N/A if no active recording
