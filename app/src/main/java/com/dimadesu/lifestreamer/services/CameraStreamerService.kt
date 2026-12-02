@@ -482,6 +482,19 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                     }
                 }
         }
+
+        // If Bluetooth SCO disconnects or fails unexpectedly while audio passthrough monitoring
+        // is active, restart passthrough on the default/wired mic even when the UI is unbound.
+        serviceScope.launch(Dispatchers.Default) {
+            bluetoothAudioManager.scoStateFlow.collect { state ->
+                val isUnexpectedDrop = state == com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.DISCONNECTED ||
+                    state == com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.FAILED
+                if (isUnexpectedDrop && _isPassthroughRunning.value && passthroughRestartJob?.isActive != true) {
+                    Log.i(TAG, "SCO state=$state while passthrough active - restarting passthrough on non-BT mic")
+                    restartPassthrough(enabled = false)
+                }
+            }
+        }
     }
 
     private fun initNotificationPendingIntents() {
@@ -1629,64 +1642,68 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         // Force restart when transitioning from SYS AUDIO to BT — passthrough was stopped
         // by SYS AUDIO so passthroughWasRunning is false, but monitoring should resume.
         if ((passthroughWasRunning || forcePassthroughRestart) && !skipPassthroughRestart) {
-            // Cancel any ongoing restart to prevent race conditions
-            passthroughRestartJob?.cancel()
-            
-            passthroughRestartJob = serviceScope.launch(Dispatchers.Default) {
-                try {
-                    Log.i(TAG, "Restarting passthrough for BT toggle change (enabled=$enabled)")
-                    
-                    // Stop current passthrough - ensure complete cleanup
-                    audioPassthroughManager.stop()
-                    _isPassthroughRunning.tryEmit(false)
-                    if (!enabled) {
-                        bluetoothAudioManager.stopScoForPassthrough()
-                    }
-                    Log.i(TAG, "Stopped passthrough, waiting for complete cleanup")
+            restartPassthrough(enabled)
+        }
+    }
 
-                    // Longer wait to ensure AudioRecord is fully released (and communication device cleared when disabling)
-                    delay(500)
+    private fun restartPassthrough(enabled: Boolean) {
+        // Cancel any ongoing restart to prevent race conditions
+        passthroughRestartJob?.cancel()
 
-                    // Start fresh with new BT config (when enabled=false, startScoForPassthrough returns false immediately)
-                    val scoSuccess = if (enabled) bluetoothAudioManager.startScoForPassthrough() else false
-                    
-                    // Give Android extra time to fully update audio routing after SCO
-                    if (scoSuccess) {
-                        Log.i(TAG, "SCO established, waiting for audio routing to stabilize")
-                        delay(500)
-                    }
-                    
-                    // Configure passthrough with audio settings
-                    val audioConfig = storageRepository.audioConfigFlow.first()
-                    val audioSourceType = storageRepository.audioSourceTypeFlow.first()
-                    
-                    if (audioConfig != null) {
-                        val passthroughConfig = com.dimadesu.lifestreamer.audio.AudioPassthroughConfig(
-                            sampleRate = audioConfig.sampleRate,
-                            channelConfig = audioConfig.channelConfig,
-                            audioFormat = audioConfig.byteFormat,
-                            audioSourceType = audioSourceType
-                        )
-                        audioPassthroughManager.setConfig(passthroughConfig)
-                        Log.i(TAG, "Passthrough config: ${audioConfig.sampleRate}Hz, source=$audioSourceType")
-                    }
-                    
-                    // Set preferred device for BT routing (or null for built-in mic)
-                    val preferredDevice = if (scoSuccess) {
-                        com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.getPreferredDevice()
-                    } else {
-                        null
-                    }
-                    audioPassthroughManager.setPreferredDevice(preferredDevice)
-                    Log.i(TAG, "Passthrough preferred device: ${preferredDevice?.productName ?: "built-in"}")
-                    
-                    audioPassthroughManager.start()
-                    _isPassthroughRunning.tryEmit(true)
-                    Log.i(TAG, "Audio passthrough restarted after BT toggle (using ${if (scoSuccess) "BT mic" else "built-in mic"})")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to restart passthrough after BT toggle: ${e.message}", e)
-                    _isPassthroughRunning.tryEmit(false)
+        passthroughRestartJob = serviceScope.launch(Dispatchers.Default) {
+            try {
+                Log.i(TAG, "Restarting passthrough for BT state change (enabled=$enabled)")
+
+                // Stop current passthrough - ensure complete cleanup
+                audioPassthroughManager.stop()
+                _isPassthroughRunning.tryEmit(false)
+                if (!enabled) {
+                    bluetoothAudioManager.stopScoForPassthrough()
                 }
+                Log.i(TAG, "Stopped passthrough, waiting for complete cleanup")
+
+                // Longer wait to ensure AudioRecord is fully released (and communication device cleared when disabling)
+                delay(500)
+
+                // Start fresh with new BT config (when enabled=false, startScoForPassthrough returns false immediately)
+                val scoSuccess = if (enabled) bluetoothAudioManager.startScoForPassthrough() else false
+
+                // Give Android extra time to fully update audio routing after SCO
+                if (scoSuccess) {
+                    Log.i(TAG, "SCO established, waiting for audio routing to stabilize")
+                    delay(500)
+                }
+
+                // Configure passthrough with audio settings
+                val audioConfig = storageRepository.audioConfigFlow.first()
+                val audioSourceType = storageRepository.audioSourceTypeFlow.first()
+
+                if (audioConfig != null) {
+                    val passthroughConfig = com.dimadesu.lifestreamer.audio.AudioPassthroughConfig(
+                        sampleRate = audioConfig.sampleRate,
+                        channelConfig = audioConfig.channelConfig,
+                        audioFormat = audioConfig.byteFormat,
+                        audioSourceType = audioSourceType
+                    )
+                    audioPassthroughManager.setConfig(passthroughConfig)
+                    Log.i(TAG, "Passthrough config: ${audioConfig.sampleRate}Hz, source=$audioSourceType")
+                }
+
+                // Set preferred device for BT routing (or null for built-in mic)
+                val preferredDevice = if (scoSuccess) {
+                    com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.getPreferredDevice()
+                } else {
+                    null
+                }
+                audioPassthroughManager.setPreferredDevice(preferredDevice)
+                Log.i(TAG, "Passthrough preferred device: ${preferredDevice?.productName ?: "built-in"}")
+
+                audioPassthroughManager.start()
+                _isPassthroughRunning.tryEmit(true)
+                Log.i(TAG, "Audio passthrough restarted after BT state change (using ${if (scoSuccess) "BT mic" else "built-in mic"})")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to restart passthrough after BT state change: ${e.message}", e)
+                _isPassthroughRunning.tryEmit(false)
             }
         }
     }

@@ -1458,6 +1458,20 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                         } catch (t: Throwable) {
                             Log.w(TAG, "Failed to collect isMuted flow from service: ${t.message}")
                         }
+                        // Sync Bluetooth mic toggle with authoritative config (handles background SCO drops
+                        // while UI was unbound and guards against transient StateFlow conflation)
+                        try {
+                            _useBluetoothMic.postValue(com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled())
+                            viewModelScope.launch {
+                                com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabledFlow.collect { enabled ->
+                                    if (_useBluetoothMic.value != enabled) {
+                                        _useBluetoothMic.postValue(enabled)
+                                    }
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "Failed to collect BluetoothAudioConfig state: ${t.message}")
+                        }
                         // Collect SCO state flow if provided by binder
                         try {
                             val scoFlow = binder.scoStateFlow()
@@ -1465,17 +1479,16 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                                 scoFlow.collect { state ->
                                     try { _scoStateLiveData.postValue(state.name) } catch (_: Throwable) {}
 
-                                    // If SCO failed or was unexpectedly disconnected, revert user toggle and notify UI
+                                    // BluetoothAudioManager and CameraStreamerService handle policy & audio teardown
+                                    // internally on failure/disconnect; here we only update UI state and notify the user.
                                     try {
                                         when (state) {
                                             com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.FAILED -> {
                                                 _useBluetoothMic.postValue(false)
-                                                try { serviceBinder?.setUseBluetoothMic(false) } catch (_: Throwable) {}
                                                 try { _toastMessageLiveData.postValue("Bluetooth mic unavailable") } catch (_: Throwable) {}
                                             }
                                             com.dimadesu.lifestreamer.audio.BluetoothAudioManager.ScoState.DISCONNECTED -> {
                                                 _useBluetoothMic.postValue(false)
-                                                try { serviceBinder?.setUseBluetoothMic(false) } catch (_: Throwable) {}
                                                 try { _toastMessageLiveData.postValue("Bluetooth mic disconnected") } catch (_: Throwable) {}
                                             }
                                             else -> {}

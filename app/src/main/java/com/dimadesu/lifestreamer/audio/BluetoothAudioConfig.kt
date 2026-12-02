@@ -1,6 +1,9 @@
 package com.dimadesu.lifestreamer.audio
 
 import android.media.AudioDeviceInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Global configuration singleton for Bluetooth audio input preferences.
@@ -23,12 +26,18 @@ object BluetoothAudioConfig {
      */
     @Volatile
     private var enabledFlag: Boolean = false
+
+    private val _isEnabledFlow = MutableStateFlow(false)
+    val isEnabledFlow: StateFlow<Boolean> = _isEnabledFlow.asStateFlow()
     
     /**
      * Enable or disable Bluetooth mic preference.
      * @param v true to prefer Bluetooth mic when available, false to use built-in mic
      */
-    fun setEnabled(v: Boolean) { enabledFlag = v }
+    fun setEnabled(v: Boolean) {
+        enabledFlag = v
+        _isEnabledFlow.value = v
+    }
     
     /**
      * Check if Bluetooth mic preference is currently enabled.
