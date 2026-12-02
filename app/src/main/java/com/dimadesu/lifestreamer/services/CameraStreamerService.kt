@@ -496,6 +496,36 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 }
             }
         }
+
+        // If Bluetooth SCO was reclaimed after a transient USB hotplug interruption while passthrough
+        // monitoring is active, verify passthrough is still routed to BT (re-pinning or restarting if needed).
+        bluetoothAudioManager.onBtRouteReclaimed = {
+            if (_isPassthroughRunning.value &&
+                com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled() &&
+                passthroughRestartJob?.isActive != true
+            ) {
+                serviceScope.launch(Dispatchers.Default) {
+                    if (!_isPassthroughRunning.value || !com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) {
+                        return@launch
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !audioPassthroughManager.isRoutedToBluetooth()) {
+                        val freshBtDevice = com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.getPreferredDevice()
+                        if (freshBtDevice != null) {
+                            audioPassthroughManager.repinPreferredDevice(freshBtDevice)
+                            delay(200)
+                        }
+                        if (_isPassthroughRunning.value &&
+                            com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled() &&
+                            !audioPassthroughManager.isRoutedToBluetooth() &&
+                            passthroughRestartJob?.isActive != true
+                        ) {
+                            Log.i(TAG, "BT route reclaimed but passthrough AudioRecord still non-BT - restarting passthrough on BT")
+                            restartPassthrough(enabled = true)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun initNotificationPendingIntents() {

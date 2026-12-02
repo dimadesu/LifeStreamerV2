@@ -51,6 +51,36 @@ class AudioPassthroughManager(
         preferredDevice = device
     }
 
+    /**
+     * Returns true if the active passthrough AudioRecord is currently routed to a Bluetooth voice input (API 23+).
+     */
+    fun isRoutedToBluetooth(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val routed = try { audioRecord?.routedDevice } catch (_: Throwable) { null } ?: return false
+        return try {
+            ScoOrchestrator.isBluetoothVoiceDeviceType(routed.type)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Re-pin the live passthrough AudioRecord to [device] without restarting passthrough (API 23+).
+     */
+    fun repinPreferredDevice(device: AudioDeviceInfo?): Boolean {
+        preferredDevice = device
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val ar = audioRecord ?: return false
+        return try {
+            val success = ar.setPreferredDevice(device)
+            Log.i(TAG, "repinPreferredDevice: device=${device?.productName} (id=${device?.id}), success=$success")
+            success
+        } catch (e: Throwable) {
+            Log.w(TAG, "repinPreferredDevice failed: ${e.message}")
+            false
+        }
+    }
+
     fun start() {
         synchronized(this) {
             if (isRunning) {
