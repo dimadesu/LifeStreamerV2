@@ -1291,9 +1291,19 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                 currentStreamer.setAudioSource(com.dimadesu.lifestreamer.audio.ConditionalAudioSourceFactory())
             }
         } else {
-            // Camera source, UVC source, or UVC bitmap fallback — use mic (BT-aware)
-            Log.i(TAG, "Camera/UVC video detected, using ConditionalAudioSourceFactory (BT-aware)")
-            currentStreamer.setAudioSource(com.dimadesu.lifestreamer.audio.ConditionalAudioSourceFactory())
+            // Camera source, Screen source (without SYS AUDIO), UVC source, or UVC bitmap fallback — use mic (BT-aware).
+            // If BT mic is enabled and BluetoothAudioSource is already active, keep it in place instead of
+            // forcing ConditionalAudioSourceFactory() (which unconditionally replaces BluetoothAudioSource
+            // with MicrophoneSource, briefly flashing "Microphone" in the UI and restarting capture).
+            val currentAudioSource = currentStreamer.audioInput.sourceFlow.value
+            val btEnabled = com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()
+            if (btEnabled && currentAudioSource is com.dimadesu.lifestreamer.audio.BluetoothAudioSource) {
+                Log.i(TAG, "Mic-based video detected with BluetoothAudioSource already active - preserving BT audio source")
+                service?.triggerBluetoothMicActivation()
+            } else {
+                Log.i(TAG, "Camera/Screen/UVC video detected, using ConditionalAudioSourceFactory (BT-aware)")
+                currentStreamer.setAudioSource(com.dimadesu.lifestreamer.audio.ConditionalAudioSourceFactory())
+            }
         }
     }
 
