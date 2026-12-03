@@ -46,6 +46,10 @@ class BluetoothAudioSource(
 
     companion object {
         private const val TAG = "BluetoothAudioSource"
+        // Tolerate brief transient AudioRecord read glitches (e.g. during SCO/USB-hotplug
+        // route recovery) by emitting paced silence frames before failing the audio loop.
+        private const val MAX_TRANSIENT_READ_ERRORS = 25
+        private const val SILENCE_FRAME_SLEEP_MS = 20L
     }
 
     private var audioRecord: AudioRecord? = null
@@ -61,6 +65,7 @@ class BluetoothAudioSource(
     override val isStreamingFlow = _isStreamingFlow.asStateFlow()
 
     private var currentConfig: AudioSourceConfig? = null
+    private var consecutiveReadErrors: Int = 0
 
     /**
      * Returns the actual hardware input device Android has routed this AudioRecord to (API 23+).
@@ -123,6 +128,10 @@ class BluetoothAudioSource(
 
         currentConfig = config
 
+        // Allocate a 2x ring buffer in AudioRecord to absorb Bluetooth SCO jitter while
+        // keeping minBufferSize unchanged for StreamPack frame buffer sizing.
+        val recordBufferSize = _bufferSize * 2
+
         audioRecord = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val audioFormat = AudioFormat.Builder()
                 .setEncoding(config.byteFormat)
@@ -130,11 +139,11 @@ class BluetoothAudioSource(
                 .setChannelMask(config.channelConfig)
                 .build()
 
-            Log.i(TAG, "Creating AudioRecord with audioSourceType=$audioSourceType")
+            Log.i(TAG, "Creating AudioRecord with audioSourceType=$audioSourceType, bufferSize=$recordBufferSize")
             
             val record = AudioRecord.Builder()
                 .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(_bufferSize)
+                .setBufferSizeInBytes(recordBufferSize)
                 .setAudioSource(audioSourceType)
                 .build()
 
@@ -193,6 +202,7 @@ class BluetoothAudioSource(
         // SCO / communication-device routing and AudioManager.mode are owned centrally by
         // BluetoothAudioManager / ScoOrchestrator; this source only manages AudioRecord
         // and its preferred device routing.
+        consecutiveReadErrors = 0
         ar.startRecording()
         _isStreamingFlow.tryEmit(true)
         getRoutedDevice()?.let { routed ->
@@ -224,6 +234,7 @@ class BluetoothAudioSource(
         audioRecord?.release()
         audioRecord = null
         currentConfig = null
+        consecutiveReadErrors = 0
     }
 
     override fun fillAudioFrame(buffer: ByteBuffer): Long {
@@ -234,10 +245,29 @@ class BluetoothAudioSource(
 
         val length = ar.read(buffer, buffer.remaining())
         if (length > 0) {
+            consecutiveReadErrors = 0
             return System.nanoTime() / 1000L
-        } else {
-            throw IllegalArgumentException("AudioRecord read error: $length")
         }
+
+        consecutiveReadErrors++
+        if (consecutiveReadErrors <= MAX_TRANSIENT_READ_ERRORS) {
+            if (consecutiveReadErrors == 1) {
+                Log.w(TAG, "Transient AudioRecord read returned $length - emitting silence during recovery window")
+            }
+            val startPos = buffer.position()
+            val limit = buffer.limit()
+            for (i in startPos until limit) {
+                buffer.put(i, 0)
+            }
+            try {
+                Thread.sleep(SILENCE_FRAME_SLEEP_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            return System.nanoTime() / 1000L
+        }
+
+        throw IllegalArgumentException("AudioRecord read error: $length (after $consecutiveReadErrors consecutive failures)")
     }
 }
 
