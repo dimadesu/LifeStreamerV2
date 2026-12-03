@@ -96,13 +96,6 @@ class BluetoothAudioManager internal constructor(
     val scoStateFlow: StateFlow<ScoState> = _scoStateFlow.asStateFlow()
 
     /**
-     * Tracks if SCO was started specifically for passthrough monitoring
-     */
-    @Volatile
-    var scoStartedForPassthrough: Boolean = false
-        private set
-
-    /**
      * Apply Bluetooth mic policy at runtime.
      * When enabled: Saves preference and starts SCO orchestration if streaming/monitoring.
      * When disabled: Stops SCO orchestration and reverts to built-in mic.
@@ -122,7 +115,6 @@ class BluetoothAudioManager internal constructor(
             usbVerifyJob?.cancel()
             policyDisableJob?.cancel()
             disconnectJob?.cancel()
-            scoStartedForPassthrough = false
 
             // Unregister SCO disconnect listeners BEFORE stopping SCO to prevent
             // duplicate recreateMicSource calls from disconnect callbacks/broadcasts
@@ -426,25 +418,8 @@ class BluetoothAudioManager internal constructor(
                 return@withLock false
             }
 
-            scoStartedForPassthrough = true
             Log.i(TAG, "Passthrough SCO: connected and verified successfully")
             true
-        }
-    }
-
-    /**
-     * Stop SCO that was started for passthrough.
-     * Serialized via [scoMutex] so it never races with concurrent SCO negotiation.
-     */
-    suspend fun stopScoForPassthrough() {
-        scoMutex.withLock {
-            if (scoStartedForPassthrough) {
-                unregisterScoDisconnectReceiver()
-                stopScoAndResetAudio()
-                scoStartedForPassthrough = false
-                _scoStateFlow.tryEmit(ScoState.IDLE)
-                Log.i(TAG, "Stopped SCO that was started for passthrough")
-            }
         }
     }
 
@@ -509,7 +484,6 @@ class BluetoothAudioManager internal constructor(
             // Unregister disconnect listeners BEFORE stopping SCO so our own idle teardown
             // is not treated as an unexpected headset disconnect (which would flip the user toggle off).
             unregisterScoDisconnectReceiver()
-            scoStartedForPassthrough = false
 
             val hadScoActive = scoOrchestrator.isScoActive()
             stopScoAndResetAudio()
@@ -1091,7 +1065,6 @@ class BluetoothAudioManager internal constructor(
         policyDisableJob?.cancel()
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
-        scoStartedForPassthrough = false
         unregisterScoDisconnectReceiver()
         unregisterBtDeviceCallback()
     }

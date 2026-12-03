@@ -229,7 +229,6 @@ class BluetoothAudioManagerTest {
             fakeSco.startCalls.get()
         )
         assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
-        assertTrue(manager.scoStartedForPassthrough)
 
         scope.cancel()
     }
@@ -504,11 +503,10 @@ class BluetoothAudioManagerTest {
             manager.scoStateFlow.collect { observedStates.add(it) }
         }
 
-        // Establish active BT streaming session (scoStartedForPassthrough == false)
+        // Establish active BT streaming session
         BluetoothAudioConfig.setEnabled(true)
         manager.attemptScoNegotiationAndSwitch(harness.streamer)
         assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
-        assertFalse(manager.scoStartedForPassthrough)
         harness.setAudioSourceFactories.clear()
         modesSet.clear()
 
