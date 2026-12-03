@@ -133,6 +133,12 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
     
     // Track passthrough restart job to prevent concurrent restarts
     private var passthroughRestartJob: kotlinx.coroutines.Job? = null
+    private var passthroughStartJob: kotlinx.coroutines.Job? = null
+
+    private fun isPassthroughActiveOrStarting(): Boolean =
+        _isPassthroughRunning.value ||
+            passthroughRestartJob?.isActive == true ||
+            passthroughStartJob?.isActive == true
     
     // Wake lock to prevent audio silencing
     private lateinit var powerManager: PowerManager
@@ -472,7 +478,7 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                             delay(400)
                             bluetoothAudioManager.releaseScoIfIdle(
                                 streamer = streamer,
-                                isPassthroughRunning = _isPassthroughRunning.value,
+                                isPassthroughRunning = isPassthroughActiveOrStarting(),
                                 isReconnecting = _isReconnecting.value
                             )
                         }
@@ -1678,7 +1684,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
     }
 
     private fun restartPassthrough(enabled: Boolean) {
-        // Cancel any ongoing restart to prevent race conditions
+        // Cancel any ongoing start/restart to prevent race conditions
+        passthroughStartJob?.cancel()
         passthroughRestartJob?.cancel()
 
         passthroughRestartJob = serviceScope.launch(Dispatchers.Default) {
@@ -1732,6 +1739,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 audioPassthroughManager.start()
                 _isPassthroughRunning.tryEmit(true)
                 Log.i(TAG, "Audio passthrough restarted after BT state change (using ${if (scoSuccess) "BT mic" else "built-in mic"})")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to restart passthrough after BT state change: ${e.message}", e)
                 _isPassthroughRunning.tryEmit(false)
@@ -1771,7 +1780,9 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
      * Only uses BT if explicitly enabled via BluetoothAudioConfig.
      */
     fun startAudioPassthrough() {
-        serviceScope.launch(Dispatchers.Default) {
+        passthroughRestartJob?.cancel()
+        passthroughStartJob?.cancel()
+        passthroughStartJob = serviceScope.launch(Dispatchers.Default) {
             try {
                 // Only try SCO for passthrough if BT is explicitly enabled
                 // Check config state to ensure we don't accidentally use BT when toggle is off
@@ -1813,6 +1824,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 audioPassthroughManager.start()
                 _isPassthroughRunning.tryEmit(true)
                 Log.i(TAG, "Audio passthrough started")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start audio passthrough: ${e.message}", e)
                 _isPassthroughRunning.tryEmit(false)
@@ -1825,6 +1838,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
      * Delegates Bluetooth/SCO cleanup to BluetoothAudioManager only if streaming is not using BT.
      */
     fun stopAudioPassthrough() {
+        passthroughRestartJob?.cancel()
+        passthroughStartJob?.cancel()
         serviceScope.launch(Dispatchers.Default) {
             try {
                 audioPassthroughManager.stop()

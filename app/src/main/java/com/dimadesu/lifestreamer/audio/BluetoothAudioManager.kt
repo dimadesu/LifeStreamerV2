@@ -456,25 +456,26 @@ class BluetoothAudioManager internal constructor(
      * Tear down the Bluetooth communication device / SCO link if neither streaming,
      * VU-meter preview capture, nor audio passthrough monitoring is actively using the BT mic,
      * while keeping the user's BT mic preference enabled for the next stream or resume.
+     *
+     * Serialized via [scoMutex] so idle teardown never runs concurrently with SCO negotiation
+     * or passthrough activation.
      */
-    fun releaseScoIfIdle(streamer: ISingleStreamer?, isPassthroughRunning: Boolean, isReconnecting: Boolean = false) {
+    suspend fun releaseScoIfIdle(streamer: ISingleStreamer?, isPassthroughRunning: Boolean, isReconnecting: Boolean = false) {
         if (!BluetoothAudioConfig.isEnabled()) return
-        if (isReconnecting) {
-            Log.d(TAG, "releaseScoIfIdle: keeping SCO active during reconnection")
+        if (isReconnecting || isPassthroughRunning) {
+            Log.d(TAG, "releaseScoIfIdle: keeping SCO active (passthrough=$isPassthroughRunning, reconnecting=$isReconnecting)")
             return
         }
 
-        val audioInput = (streamer as? IWithAudioSource)?.audioInput
-        val currentSource = audioInput?.sourceFlow?.value
-        val isStreamOrCaptureUsingBt = audioInput != null &&
-            currentSource is BluetoothAudioSource &&
-            (audioInput.isStreamingFlow.value || audioInput.isCapturingFlow.value)
+        fun isStreamOrCaptureUsingBtNow(): Boolean {
+            val audioInput = (streamer as? IWithAudioSource)?.audioInput ?: return false
+            val currentSource = audioInput.sourceFlow.value
+            return currentSource is BluetoothAudioSource &&
+                (audioInput.isStreamingFlow.value || audioInput.isCapturingFlow.value)
+        }
 
-        if (isStreamOrCaptureUsingBt || isPassthroughRunning) {
-            Log.d(
-                TAG,
-                "releaseScoIfIdle: keeping SCO active (streamOrCaptureUsingBt=$isStreamOrCaptureUsingBt, passthrough=$isPassthroughRunning)"
-            )
+        if (isStreamOrCaptureUsingBtNow()) {
+            Log.d(TAG, "releaseScoIfIdle: keeping SCO active (streamOrCaptureUsingBt=true)")
             return
         }
 
@@ -482,17 +483,26 @@ class BluetoothAudioManager internal constructor(
         policyDisableJob?.cancel()
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
-        // Unregister disconnect listeners BEFORE stopping SCO so our own idle teardown
-        // is not treated as an unexpected headset disconnect (which would flip the user toggle off).
-        unregisterScoDisconnectReceiver()
-        scoStartedForPassthrough = false
 
-        val hadScoActive = scoOrchestrator.isScoActive()
-        stopScoAndResetAudio()
-        if (hadScoActive) {
-            Log.i(TAG, "releaseScoIfIdle: no active stream/capture/passthrough using BT - stopped SCO/communication route")
+        scoMutex.withLock {
+            if (!BluetoothAudioConfig.isEnabled()) return@withLock
+            if (isStreamOrCaptureUsingBtNow()) {
+                Log.d(TAG, "releaseScoIfIdle: stream/capture became active while waiting for scoMutex - keeping SCO")
+                return@withLock
+            }
+
+            // Unregister disconnect listeners BEFORE stopping SCO so our own idle teardown
+            // is not treated as an unexpected headset disconnect (which would flip the user toggle off).
+            unregisterScoDisconnectReceiver()
+            scoStartedForPassthrough = false
+
+            val hadScoActive = scoOrchestrator.isScoActive()
+            stopScoAndResetAudio()
+            if (hadScoActive) {
+                Log.i(TAG, "releaseScoIfIdle: no active stream/capture/passthrough using BT - stopped SCO/communication route")
+            }
+            _scoStateFlow.tryEmit(ScoState.IDLE)
         }
-        _scoStateFlow.tryEmit(ScoState.IDLE)
     }
 
     /**

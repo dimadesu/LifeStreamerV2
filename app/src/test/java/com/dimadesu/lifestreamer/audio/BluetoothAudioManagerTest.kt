@@ -688,4 +688,49 @@ class BluetoothAudioManagerTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun releaseScoIfIdle_waitsForInFlightPassthroughScoNegotiationViaScoMutex() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController()
+        val startEntered = CompletableDeferred<Unit>()
+        val allowStartToFinish = CompletableDeferred<Unit>()
+        var clockMs = 0L
+
+        fakeSco.startScoHook = {
+            startEntered.complete(Unit)
+            allowStartToFinish.await()
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        BluetoothAudioConfig.setEnabled(true)
+
+        val passthroughJob = async { manager.startScoForPassthrough() }
+        startEntered.await()
+
+        // Concurrent idle release must wait on scoMutex rather than stopping SCO mid-negotiation
+        val releaseJob = launch {
+            manager.releaseScoIfIdle(streamer = null, isPassthroughRunning = false, isReconnecting = false)
+        }
+        yield()
+        assertEquals("releaseScoIfIdle must not stop SCO while startScoForPassthrough holds scoMutex", 0, fakeSco.stopCalls.get())
+
+        allowStartToFinish.complete(Unit)
+        assertTrue(passthroughJob.await())
+        releaseJob.join()
+        assertEquals(1, fakeSco.stopCalls.get())
+
+        scope.cancel()
+    }
 }
