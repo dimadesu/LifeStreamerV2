@@ -48,6 +48,8 @@ class BluetoothAudioManager(
 
     private val scoMutex = Mutex()
     private var scoSwitchJob: Job? = null
+    private var policyDisableJob: Job? = null
+    private var disconnectJob: Job? = null
     private var reclaimRouteJob: Job? = null
     private var usbVerifyJob: Job? = null
     private var scoDisconnectReceiver: BroadcastReceiver? = null
@@ -94,10 +96,12 @@ class BluetoothAudioManager(
         BluetoothAudioConfig.setEnabled(enabled)
 
         if (!enabled) {
-            // Cancel SCO orchestration and cleanup
+            // Cancel SCO orchestration and any previous teardown
             scoSwitchJob?.cancel()
             reclaimRouteJob?.cancel()
             usbVerifyJob?.cancel()
+            policyDisableJob?.cancel()
+            disconnectJob?.cancel()
             scoStartedForPassthrough = false
 
             // Unregister SCO disconnect listeners BEFORE stopping SCO to prevent
@@ -105,75 +109,100 @@ class BluetoothAudioManager(
             unregisterScoDisconnectReceiver()
             unregisterBtDeviceCallback()
 
-            // Switch to built-in mic BEFORE stopping SCO to prevent audio routing issues
+            // Switch to built-in mic BEFORE stopping SCO to prevent audio routing issues.
+            // Tracked as policyDisableJob and serialized via scoMutex so a rapid OFF -> ON
+            // toggle can cancel it cleanly and never be clobbered by stale teardown steps.
             if (streamer != null) {
-                scope.launch(Dispatchers.Default) {
+                policyDisableJob = scope.launch(Dispatchers.Default) {
                     try {
-                        val audioStreamer = streamer as? IWithAudioSource
-                        val currentSource = audioStreamer?.audioInput?.sourceFlow?.value
-                        val isMediaProjectionActive = currentSource is IMediaProjectionSource || currentSource is ExoPlayerAudioSource
+                        scoMutex.withLock {
+                            if (BluetoothAudioConfig.isEnabled()) return@withLock
 
-                        if (isMediaProjectionActive) {
-                            // Non-mic audio is active — just stop SCO/cleanup, don't touch the audio source
-                            Log.i(TAG, "applyPolicy disable: Non-mic audio active, only stopping SCO")
+                            val audioStreamer = streamer as? IWithAudioSource
+                            val currentSource = audioStreamer?.audioInput?.sourceFlow?.value
+                            val isMediaProjectionActive = currentSource is IMediaProjectionSource || currentSource is ExoPlayerAudioSource
+
+                            if (isMediaProjectionActive) {
+                                // Non-mic audio is active — just stop SCO/cleanup, don't touch the audio source
+                                Log.i(TAG, "applyPolicy disable: Non-mic audio active, only stopping SCO")
+                                stopScoAndResetAudio()
+                                BluetoothAudioConfig.setPreferredDevice(null)
+                                _scoStateFlow.tryEmit(ScoState.IDLE)
+                                return@withLock
+                            }
+
+                            // Step 1: Switch audio source while still on SCO.
+                            // Skip when SYS AUDIO is about to take over — setAudioSourceBasedOnVideoSource()
+                            // will set MP concurrently, and Step 1's factory create() can race and override it.
+                            if (sysAudioTransition) {
+                                Log.i(TAG, "applyPolicy disable: Step 1 skipped - SYS AUDIO transition")
+                            } else {
+                                Log.i(TAG, "applyPolicy disable: Step 1 - switch to built-in mic before SCO stop")
+                                audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
+                                delay(200)
+                                if (BluetoothAudioConfig.isEnabled()) return@withLock
+                            }
+
+                            // Step 2: Now stop SCO and reset audio mode
+                            Log.i(TAG, "applyPolicy disable: Step 2 - stop SCO and reset audio")
                             stopScoAndResetAudio()
                             BluetoothAudioConfig.setPreferredDevice(null)
-                            _scoStateFlow.tryEmit(ScoState.IDLE)
-                            return@launch
+                            delay(300)
+                            if (BluetoothAudioConfig.isEnabled()) return@withLock
+
+                            // Step 3: Recreate audio source with fresh AudioRecord.
+                            // Skip when SYS AUDIO is taking over — ViewModel sets MP via
+                            // setAudioSourceBasedOnVideoSource() and any source switch here
+                            // would race and override it.
+                            // Also re-check at runtime in case SYS AUDIO / ExoPlayer activated during delays.
+                            val nowSource = audioStreamer?.audioInput?.sourceFlow?.value
+                            val isMediaProjectionNow = nowSource is IMediaProjectionSource || nowSource is ExoPlayerAudioSource
+                            if (sysAudioTransition || isMediaProjectionNow) {
+                                Log.i(TAG, "applyPolicy disable: Step 3 skipped - SYS AUDIO transition or non-mic source now active")
+                            } else {
+                                Log.i(TAG, "applyPolicy disable: Step 3 - recreate audio source")
+                                audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
+                            }
+
+                            delay(150)
+                            if (!BluetoothAudioConfig.isEnabled()) {
+                                _scoStateFlow.tryEmit(ScoState.IDLE)
+                            }
                         }
-
-                        // Step 1: Switch audio source while still on SCO.
-                        // Skip when SYS AUDIO is about to take over — setAudioSourceBasedOnVideoSource()
-                        // will set MP concurrently, and Step 1's factory create() can race and override it.
-                        if (sysAudioTransition) {
-                            Log.i(TAG, "applyPolicy disable: Step 1 skipped - SYS AUDIO transition")
-                        } else {
-                            Log.i(TAG, "applyPolicy disable: Step 1 - switch to built-in mic before SCO stop")
-                            audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
-                            delay(200)
-                        }
-
-                        // Step 2: Now stop SCO and reset audio mode
-                        Log.i(TAG, "applyPolicy disable: Step 2 - stop SCO and reset audio")
-                        stopScoAndResetAudio()
-                        BluetoothAudioConfig.setPreferredDevice(null)
-                        delay(300)
-
-                        // Step 3: Recreate audio source with fresh AudioRecord.
-                        // Skip when SYS AUDIO is taking over — ViewModel sets MP via
-                        // setAudioSourceBasedOnVideoSource() and any source switch here
-                        // would race and override it.
-                        // Also re-check at runtime in case SYS AUDIO / ExoPlayer activated during delays.
-                        val nowSource = audioStreamer?.audioInput?.sourceFlow?.value
-                        val isMediaProjectionNow = nowSource is IMediaProjectionSource || nowSource is ExoPlayerAudioSource
-                        if (sysAudioTransition || isMediaProjectionNow) {
-                            Log.i(TAG, "applyPolicy disable: Step 3 skipped - SYS AUDIO transition or non-mic source now active")
-                        } else {
-                            Log.i(TAG, "applyPolicy disable: Step 3 - recreate audio source")
-                            audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
-                        }
-
-                        delay(150)
-                        _scoStateFlow.tryEmit(ScoState.IDLE)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "applyPolicy disable failed: ${t.message}")
-                        _scoStateFlow.tryEmit(ScoState.IDLE)
+                        if (!BluetoothAudioConfig.isEnabled()) {
+                            _scoStateFlow.tryEmit(ScoState.IDLE)
+                        }
                     }
                 }
             } else {
                 Log.w(TAG, "applyPolicy disable: No streamer available, just stopping SCO")
-                scope.launch(Dispatchers.Default) {
+                policyDisableJob = scope.launch(Dispatchers.Default) {
                     try {
-                        stopScoAndResetAudio()
-                        BluetoothAudioConfig.setPreferredDevice(null)
-                        _scoStateFlow.tryEmit(ScoState.IDLE)
+                        scoMutex.withLock {
+                            if (BluetoothAudioConfig.isEnabled()) return@withLock
+                            stopScoAndResetAudio()
+                            BluetoothAudioConfig.setPreferredDevice(null)
+                            _scoStateFlow.tryEmit(ScoState.IDLE)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "applyPolicy disable SCO stop failed: ${t.message}")
-                        _scoStateFlow.tryEmit(ScoState.IDLE)
+                        if (!BluetoothAudioConfig.isEnabled()) {
+                            _scoStateFlow.tryEmit(ScoState.IDLE)
+                        }
                     }
                 }
             }
         } else {
+            // Cancel any in-flight disable or disconnect teardown so it cannot clobber re-activation
+            policyDisableJob?.cancel()
+            disconnectJob?.cancel()
+
             // If streaming/mic active, attempt SCO orchestration immediately
             if (streamer != null && isStreaming) {
                 scoSwitchJob?.cancel()
@@ -211,6 +240,7 @@ class BluetoothAudioManager(
         activeStreamer = streamer
 
         Log.i(TAG, "onStreamingStarted: BT toggle is ON, attempting SCO negotiation")
+        policyDisableJob?.cancel()
         scoSwitchJob?.cancel()
         scoSwitchJob = scope.launch(Dispatchers.Default) {
             delay(200)
@@ -243,6 +273,7 @@ class BluetoothAudioManager(
         }
 
         scoMutex.withLock {
+            if (!BluetoothAudioConfig.isEnabled()) return@withLock
             _scoStateFlow.tryEmit(ScoState.TRYING)
 
             // Check if already using Bluetooth source
@@ -313,44 +344,55 @@ class BluetoothAudioManager(
 
     /**
      * Start SCO for passthrough/monitoring use case.
+     * Serialized via [scoMutex] so concurrent streaming activation and passthrough restart
+     * never negotiate SCO or mutate [_scoStateFlow] simultaneously.
      * @return true if SCO was started successfully
      */
     suspend fun startScoForPassthrough(): Boolean {
         if (!BluetoothAudioConfig.isEnabled()) return false
 
-        _scoStateFlow.tryEmit(ScoState.TRYING)
+        return scoMutex.withLock {
+            if (!BluetoothAudioConfig.isEnabled()) return@withLock false
 
-        var btDevice = scoOrchestrator.detectBtInputDevice()
-        if (btDevice == null && !scoOrchestrator.isHeadsetConnected()) {
-            Log.i(TAG, "Passthrough SCO: no BT input/communication device detected")
-            emitFailureAndResetToIdle()
-            return false
+            _scoStateFlow.tryEmit(ScoState.TRYING)
+
+            var btDevice = scoOrchestrator.detectBtInputDevice()
+            if (btDevice == null && !scoOrchestrator.isHeadsetConnected()) {
+                Log.i(TAG, "Passthrough SCO: no BT input/communication device detected")
+                emitFailureAndResetToIdle()
+                return@withLock false
+            }
+
+            val connected = if (scoOrchestrator.isScoActive()) {
+                Log.i(TAG, "Passthrough SCO: SCO already active, skipping duplicate negotiation")
+                true
+            } else {
+                scoOrchestrator.startScoAndWait(4000)
+            }
+            if (!connected) {
+                Log.i(TAG, "Passthrough SCO: SCO did not connect")
+                scoOrchestrator.stopScoQuietly()
+                emitFailureAndResetToIdle()
+                return@withLock false
+            }
+
+            if (btDevice == null) {
+                btDevice = scoOrchestrator.detectBtInputDevice()
+            }
+            BluetoothAudioConfig.setPreferredDevice(btDevice)
+
+            // Verify routing before marking passthrough SCO active
+            registerScoDisconnectReceiver(activeStreamer)
+            if (!verifyAndEmitUsingBt(2000)) {
+                stopScoAndResetAudio()
+                emitFailureAndResetToIdle()
+                return@withLock false
+            }
+
+            scoStartedForPassthrough = true
+            Log.i(TAG, "Passthrough SCO: connected and verified successfully")
+            true
         }
-
-        val connected = scoOrchestrator.startScoAndWait(4000)
-        if (!connected) {
-            Log.i(TAG, "Passthrough SCO: SCO did not connect")
-            scoOrchestrator.stopScoQuietly()
-            emitFailureAndResetToIdle()
-            return false
-        }
-
-        if (btDevice == null) {
-            btDevice = scoOrchestrator.detectBtInputDevice()
-        }
-        BluetoothAudioConfig.setPreferredDevice(btDevice)
-
-        // Verify routing before marking passthrough SCO active
-        registerScoDisconnectReceiver(activeStreamer)
-        if (!verifyAndEmitUsingBt(2000)) {
-            stopScoAndResetAudio()
-            emitFailureAndResetToIdle()
-            return false
-        }
-
-        scoStartedForPassthrough = true
-        Log.i(TAG, "Passthrough SCO: connected and verified successfully")
-        return true
     }
 
     /**
@@ -406,6 +448,7 @@ class BluetoothAudioManager(
         }
 
         scoSwitchJob?.cancel()
+        policyDisableJob?.cancel()
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
         // Unregister disconnect listeners BEFORE stopping SCO so our own idle teardown
@@ -770,12 +813,19 @@ class BluetoothAudioManager(
         clearPolicyAndCallbacks()
         _scoStateFlow.tryEmit(if (preempted) ScoState.PREEMPTED else ScoState.DISCONNECTED)
         val targetStreamer = streamerInstance ?: activeStreamer
-        scope.launch(Dispatchers.Default) {
+        disconnectJob?.cancel()
+        disconnectJob = scope.launch(Dispatchers.Default) {
             try {
-                stopScoAndResetAudio()
-                delay(250)
-                recreateMicSource(targetStreamer)
-                delay(150)
+                scoMutex.withLock {
+                    if (BluetoothAudioConfig.isEnabled()) return@withLock
+                    stopScoAndResetAudio()
+                    delay(250)
+                    if (BluetoothAudioConfig.isEnabled()) return@withLock
+                    recreateMicSource(targetStreamer)
+                    delay(150)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to revert to mic on SCO disconnect: ${t.message}")
             } finally {
@@ -940,6 +990,8 @@ class BluetoothAudioManager(
      */
     fun cleanup() {
         scoSwitchJob?.cancel()
+        policyDisableJob?.cancel()
+        disconnectJob?.cancel()
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
         onBtRouteReclaimed = null
@@ -956,6 +1008,7 @@ class BluetoothAudioManager(
         BluetoothAudioConfig.setEnabled(false)
         BluetoothAudioConfig.setPreferredDevice(null)
         scoSwitchJob?.cancel()
+        policyDisableJob?.cancel()
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
         scoStartedForPassthrough = false
@@ -1024,30 +1077,27 @@ class BluetoothAudioManager(
 
     /**
      * Recreate microphone audio source to ensure clean session.
+     * Suspend function so callers holding [scoMutex] await completion before releasing the lock.
      */
-    private fun recreateMicSource(streamerInstance: ISingleStreamer?) {
+    private suspend fun recreateMicSource(streamerInstance: ISingleStreamer?) {
         if (streamerInstance == null) return
         try {
             Log.i(TAG, "Recreating mic source to ensure clean audio session")
-            scope.launch(Dispatchers.Default) {
-                try {
-                    val audioInput = (streamerInstance as? IWithAudioSource)?.audioInput
-                    // Don't overwrite uninitialized, MediaProjection, or ExoPlayer audio source
-                    val currentSource = audioInput?.sourceFlow?.value
-                    if (currentSource == null || currentSource is IMediaProjectionSource || currentSource is ExoPlayerAudioSource) {
-                        Log.i(TAG, "Recreate mic source: skipped - non-mic or uninitialized audio source is active")
-                        return@launch
-                    }
-                    (streamerInstance as? IWithAudioSource)?.setAudioSource(
-                        ConditionalAudioSourceFactory()
-                    )
-                    Log.i(TAG, "Recreate mic source: USB-aware auto-detect")
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Recreate mic source failed: ${t.message}")
-                }
+            val audioInput = (streamerInstance as? IWithAudioSource)?.audioInput
+            // Don't overwrite uninitialized, MediaProjection, or ExoPlayer audio source
+            val currentSource = audioInput?.sourceFlow?.value
+            if (currentSource == null || currentSource is IMediaProjectionSource || currentSource is ExoPlayerAudioSource) {
+                Log.i(TAG, "Recreate mic source: skipped - non-mic or uninitialized audio source is active")
+                return
             }
+            (streamerInstance as? IWithAudioSource)?.setAudioSource(
+                ConditionalAudioSourceFactory()
+            )
+            Log.i(TAG, "Recreate mic source: USB-aware auto-detect")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            Log.w(TAG, "Recreate mic source outer failed: ${t.message}")
+            Log.w(TAG, "Recreate mic source failed: ${t.message}")
         }
     }
 
