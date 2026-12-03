@@ -1,0 +1,468 @@
+package com.dimadesu.lifestreamer.audio
+
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import io.github.thibaultbee.streampack.core.elements.sources.audio.IAudioSource
+import io.github.thibaultbee.streampack.core.interfaces.IWithAudioSource
+import io.github.thibaultbee.streampack.core.pipelines.inputs.IAudioInput
+import io.github.thibaultbee.streampack.core.streamers.single.ISingleStreamer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
+
+class BluetoothAudioManagerTest {
+
+    private class FakeScoController : ScoController {
+        var headsetConnected: Boolean = true
+        var scoActive: Boolean = false
+        var startResults: ArrayDeque<Boolean> = ArrayDeque()
+        var startScoHook: (suspend (Long) -> Unit)? = null
+
+        val startCalls = AtomicInteger(0)
+        val stopCalls = AtomicInteger(0)
+        val concurrentStarts = AtomicInteger(0)
+        val maxConcurrentStarts = AtomicInteger(0)
+
+        override fun detectBtInputDevice(): AudioDeviceInfo? = null
+
+        override fun isHeadsetConnected(): Boolean = headsetConnected
+
+        override fun isScoActive(): Boolean = scoActive
+
+        override suspend fun startScoAndWait(timeoutMs: Long): Boolean {
+            val active = concurrentStarts.incrementAndGet()
+            maxConcurrentStarts.accumulateAndGet(active, ::maxOf)
+            try {
+                startCalls.incrementAndGet()
+                startScoHook?.invoke(timeoutMs)
+                val success = if (startResults.isNotEmpty()) startResults.removeFirst() else true
+                if (success) {
+                    scoActive = true
+                }
+                return success
+            } finally {
+                concurrentStarts.decrementAndGet()
+            }
+        }
+
+        override fun stopScoQuietly() {
+            stopCalls.incrementAndGet()
+            scoActive = false
+        }
+    }
+
+    private data class FakeStreamerHarness(
+        val streamer: ISingleStreamer,
+        val setAudioSourceFactories: MutableList<IAudioSource.Factory>
+    )
+
+    private fun createFakeStreamer(
+        initialSource: IAudioSource? = null,
+        isStreaming: Boolean = true,
+        isCapturing: Boolean = true
+    ): FakeStreamerHarness {
+        val sourceFlow = MutableStateFlow(initialSource)
+        val isStreamingFlow = MutableStateFlow(isStreaming)
+        val isCapturingFlow = MutableStateFlow(isCapturing)
+        val recordedFactories = mutableListOf<IAudioSource.Factory>()
+
+        val audioInput = Proxy.newProxyInstance(
+            IAudioInput::class.java.classLoader,
+            arrayOf(IAudioInput::class.java)
+        ) { _, method, _ ->
+            when (method.name) {
+                "getSourceFlow" -> sourceFlow
+                "getIsStreamingFlow" -> isStreamingFlow
+                "getIsCapturingFlow" -> isCapturingFlow
+                else -> null
+            }
+        } as IAudioInput
+
+        val streamer = Proxy.newProxyInstance(
+            ISingleStreamer::class.java.classLoader,
+            arrayOf(ISingleStreamer::class.java, IWithAudioSource::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "getAudioInput" -> audioInput
+                "setAudioSource" -> {
+                    val factory = args?.firstOrNull() as? IAudioSource.Factory
+                    if (factory != null) {
+                        recordedFactories.add(factory)
+                    }
+                    Unit
+                }
+                else -> null
+            }
+        } as ISingleStreamer
+
+        return FakeStreamerHarness(streamer, recordedFactories)
+    }
+
+    @Before
+    fun setUp() {
+        BluetoothAudioConfig.setEnabled(false)
+        BluetoothAudioConfig.setPreferredDevice(null)
+    }
+
+    @After
+    fun tearDown() {
+        BluetoothAudioConfig.setEnabled(false)
+        BluetoothAudioConfig.setPreferredDevice(null)
+    }
+
+    @Test
+    fun rapidOffThenOnToggle_cancelsInFlightDisableAndLeavesBtActive() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { scoActive = true }
+        val pauseDisableStep = CompletableDeferred<Unit>()
+        val disableReachedDelay = CompletableDeferred<Unit>()
+        var clockMs = 0L
+        var pausedOnce = false
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms ->
+                clockMs += ms
+                if (!pausedOnce && ms == 200L && !BluetoothAudioConfig.isEnabled()) {
+                    pausedOnce = true
+                    disableReachedDelay.complete(Unit)
+                    pauseDisableStep.await()
+                }
+            },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val harness = createFakeStreamer()
+        BluetoothAudioConfig.setEnabled(true)
+
+        // Start disable (pauses at Step 1's 200ms delay before stopScoAndResetAudio)
+        manager.applyPolicy(enabled = false, streamer = harness.streamer, isStreaming = true)
+        disableReachedDelay.await()
+        assertEquals(0, fakeSco.stopCalls.get())
+
+        // Rapidly toggle BT back ON before disable finishes
+        manager.applyPolicy(enabled = true, streamer = harness.streamer, isStreaming = true)
+        pauseDisableStep.complete(Unit)
+        yield()
+
+        assertTrue("BT policy should remain enabled after rapid OFF -> ON", BluetoothAudioConfig.isEnabled())
+        assertEquals("Cancelled disable must not stop SCO after re-enable", 0, fakeSco.stopCalls.get())
+        assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun concurrentStreamAndPassthroughScoStart_serializeViaScoMutex() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController()
+        val firstStartEntered = CompletableDeferred<Unit>()
+        val releaseFirstStart = CompletableDeferred<Unit>()
+        var clockMs = 0L
+
+        fakeSco.startScoHook = {
+            if (firstStartEntered.complete(Unit)) {
+                releaseFirstStart.await()
+            }
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val harness = createFakeStreamer()
+        BluetoothAudioConfig.setEnabled(true)
+
+        val streamJob = async { manager.attemptScoNegotiationAndSwitch(harness.streamer) }
+        firstStartEntered.await()
+
+        val passthroughJob = async { manager.startScoForPassthrough() }
+        yield()
+
+        // While first negotiation holds scoMutex, passthrough must wait rather than entering startScoAndWait
+        assertEquals(1, fakeSco.startCalls.get())
+        assertEquals(1, fakeSco.maxConcurrentStarts.get())
+
+        releaseFirstStart.complete(Unit)
+        streamJob.await()
+        val passthroughResult = passthroughJob.await()
+
+        assertTrue(passthroughResult)
+        assertEquals("No concurrent startScoAndWait calls allowed", 1, fakeSco.maxConcurrentStarts.get())
+        assertEquals(
+            "Second caller should see SCO already active and skip duplicate negotiation",
+            1,
+            fakeSco.startCalls.get()
+        )
+        assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
+        assertTrue(manager.scoStartedForPassthrough)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun onBtRouteLost_yieldsImmediatelyOnActivePhoneCallAndEmitsPreempted() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { headsetConnected = true; scoActive = false }
+        var clockMs = 0L
+        val observedStates = mutableListOf<BluetoothAudioManager.ScoState>()
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { true },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val collector = launch(Dispatchers.Unconfined) {
+            manager.scoStateFlow.collect { observedStates.add(it) }
+        }
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(streamerInstance = null, preemptedByNonBt = false, reason = "phone call")
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertEquals("Should not try to reclaim SCO during active phone call", 0, fakeSco.startCalls.get())
+        assertTrue(
+            "Expected PREEMPTED state to be emitted, got $observedStates",
+            observedStates.contains(BluetoothAudioManager.ScoState.PREEMPTED)
+        )
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        collector.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun onBtRouteLost_emitsDisconnectedImmediatelyWhenHeadsetRemoved() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { headsetConnected = false; scoActive = false }
+        var clockMs = 0L
+        val observedStates = mutableListOf<BluetoothAudioManager.ScoState>()
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val collector = launch(Dispatchers.Unconfined) {
+            manager.scoStateFlow.collect { observedStates.add(it) }
+        }
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(streamerInstance = null, preemptedByNonBt = false, reason = "headset off")
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertEquals("Should not retry SCO when headset is physically gone", 0, fakeSco.startCalls.get())
+        assertTrue(
+            "Expected DISCONNECTED state to be emitted, got $observedStates",
+            observedStates.contains(BluetoothAudioManager.ScoState.DISCONNECTED)
+        )
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        collector.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun onBtRouteLost_reclaimsRouteOnTransientLossAndInvokesCallback() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = true
+            scoActive = false
+            startResults = ArrayDeque(listOf(false, true))
+        }
+        var clockMs = 0L
+        var reclaimedCallbacks = 0
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+        manager.onBtRouteReclaimed = { reclaimedCallbacks++ }
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(streamerInstance = null, preemptedByNonBt = true, reason = "USB hotplug")
+        yield()
+
+        assertTrue(BluetoothAudioConfig.isEnabled())
+        assertEquals(2, fakeSco.startCalls.get())
+        assertEquals(1, reclaimedCallbacks)
+        assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun onBtRouteLost_revertsToPreemptedAfterExhaustingRetries() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = true
+            scoActive = false
+            startResults = ArrayDeque(listOf(false, false, false))
+        }
+        var clockMs = 0L
+        val observedStates = mutableListOf<BluetoothAudioManager.ScoState>()
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val collector = launch(Dispatchers.Unconfined) {
+            manager.scoStateFlow.collect { observedStates.add(it) }
+        }
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(streamerInstance = null, preemptedByNonBt = true, reason = "USB hotplug")
+        yield()
+
+        assertEquals(3, fakeSco.startCalls.get())
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertTrue(
+            "Expected PREEMPTED after exhausting retries, got $observedStates",
+            observedStates.contains(BluetoothAudioManager.ScoState.PREEMPTED)
+        )
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        collector.cancel()
+        scope.cancel()
+    }
+
+    @Test
+    fun releaseScoIfIdle_stopsScoWhileKeepingPolicyEnabled_andPreservesWhenActive() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { scoActive = true }
+        val modesSet = mutableListOf<Int>()
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = {},
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        BluetoothAudioConfig.setEnabled(true)
+
+        // Passthrough running -> must keep SCO active
+        manager.releaseScoIfIdle(streamer = null, isPassthroughRunning = true, isReconnecting = false)
+        assertTrue(fakeSco.scoActive)
+        assertEquals(0, fakeSco.stopCalls.get())
+
+        // Reconnecting -> must keep SCO active
+        manager.releaseScoIfIdle(streamer = null, isPassthroughRunning = false, isReconnecting = true)
+        assertTrue(fakeSco.scoActive)
+        assertEquals(0, fakeSco.stopCalls.get())
+
+        // Idle -> must stop SCO and reset mode, while preserving user's BT toggle ON
+        manager.releaseScoIfIdle(streamer = null, isPassthroughRunning = false, isReconnecting = false)
+        assertFalse(fakeSco.scoActive)
+        assertEquals(1, fakeSco.stopCalls.get())
+        assertTrue(modesSet.contains(AudioManager.MODE_NORMAL))
+        assertTrue("User BT policy must stay enabled after idle release", BluetoothAudioConfig.isEnabled())
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun applyPolicyDisable_withSysAudioTransition_skipsMicSourceSwitchButStopsSco() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { scoActive = true }
+        val modesSet = mutableListOf<Int>()
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = {},
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val harness = createFakeStreamer()
+        BluetoothAudioConfig.setEnabled(true)
+
+        manager.applyPolicy(
+            enabled = false,
+            streamer = harness.streamer,
+            isStreaming = true,
+            sysAudioTransition = true
+        )
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertTrue(
+            "SYS AUDIO transition must not call setAudioSource() and race with MediaProjection",
+            harness.setAudioSourceFactories.isEmpty()
+        )
+        assertEquals(1, fakeSco.stopCalls.get())
+        assertTrue(modesSet.contains(AudioManager.MODE_NORMAL))
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+}
