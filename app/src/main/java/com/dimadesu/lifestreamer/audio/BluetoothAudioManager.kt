@@ -671,103 +671,106 @@ class BluetoothAudioManager internal constructor(
 
         // Debounce rapid hotplug bursts (e.g. USB detach/attach + SCO broadcast + commDevice null)
         reclaimRouteJob?.cancel()
-        reclaimRouteJob = scope.launch(dispatcher) {
+        val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
             val retryDelaysMs = longArrayOf(300L, 600L, 1000L)
             var sawNonBtPreemption = preemptedByNonBt
 
-            try {
-                for ((attemptIndex, settleDelayMs) in retryDelaysMs.withIndex()) {
-                    delayFn(settleDelayMs)
-                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
+            for ((attemptIndex, settleDelayMs) in retryDelaysMs.withIndex()) {
+                delayFn(settleDelayMs)
+                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
 
-                    val audioManager = getAudioManager()
-                    if (isPhoneCallActive(audioManager)) {
-                        Log.i(TAG, "onBtRouteLost ($reason): active phone call detected - yielding BT route")
-                        handleScoDisconnect(targetStreamer, preempted = true)
-                        return@launch
-                    }
-
-                    if (!scoOrchestrator.isHeadsetConnected()) {
-                        Log.i(TAG, "onBtRouteLost ($reason): BT headset no longer connected - handling disconnect")
-                        handleScoDisconnect(targetStreamer, preempted = false)
-                        return@launch
-                    }
-
-                    // Keep isReclaimingRoute = true across the confirmation settle window and subsequent
-                    // retries so duplicate route-loss events cannot cancel and reset the 3-attempt bound.
-                    isReclaimingRoute = true
-                    val reclaimed = scoMutex.withLock {
-                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@withLock false
-
-                        val commDeviceNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            try { audioManager?.communicationDevice } catch (_: Throwable) { null }
-                        } else {
-                            null
-                        }
-                        if (commDeviceNow != null && !ScoOrchestrator.isBluetoothVoiceDeviceType(commDeviceNow.type)) {
-                            sawNonBtPreemption = true
-                        }
-
-                        val scoActive = if (scoOrchestrator.isScoActive()) {
-                            true
-                        } else {
-                            Log.i(
-                                TAG,
-                                "onBtRouteLost ($reason): attempt ${attemptIndex + 1}/${retryDelaysMs.size} - reclaiming SCO/communication device"
-                            )
-                            scoOrchestrator.startScoAndWait(2500)
-                        }
-
-                        if (!scoActive) {
-                            Log.w(TAG, "onBtRouteLost: attempt ${attemptIndex + 1} failed to activate SCO")
-                            return@withLock false
-                        }
-
-                        val freshBtInput = scoOrchestrator.detectBtInputDevice() ?: BluetoothAudioConfig.getPreferredDevice()
-                        if (freshBtInput != null) {
-                            BluetoothAudioConfig.setPreferredDevice(freshBtInput)
-                        }
-
-                        ensureBluetoothAudioSourceRouted(targetStreamer, freshBtInput)
-                        true
-                    }
-
-                    if (reclaimed) {
-                        // Confirmation settle window: ensures Android / headset keeps the reclaimed route
-                        delayFn(350)
-                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
-                        val stillActive = scoOrchestrator.isScoActive()
-                        val btSource = (targetStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
-                        val recordRoutedOk = btSource == null ||
-                            !btSource.isStreamingFlow.value ||
-                            btSource.isRoutedToBluetooth()
-
-                        if (stillActive && recordRoutedOk) {
-                            Log.i(TAG, "onBtRouteLost ($reason): successfully reclaimed BT route on attempt ${attemptIndex + 1}")
-                            _scoStateFlow.tryEmit(ScoState.USING_BT)
-                            onBtRouteReclaimed?.invoke()
-                            return@launch
-                        } else {
-                            Log.w(
-                                TAG,
-                                "onBtRouteLost: attempt ${attemptIndex + 1} did not stick (stillActive=$stillActive, recordRoutedOk=$recordRoutedOk)"
-                            )
-                        }
-                    }
+                val audioManager = getAudioManager()
+                if (isPhoneCallActive(audioManager)) {
+                    Log.i(TAG, "onBtRouteLost ($reason): active phone call detected - yielding BT route")
+                    handleScoDisconnect(targetStreamer, preempted = true)
+                    return@launch
                 }
 
-                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
-                val headsetStillConnected = scoOrchestrator.isHeadsetConnected()
-                val preempted = headsetStillConnected || sawNonBtPreemption
-                Log.i(
-                    TAG,
-                    "onBtRouteLost ($reason): could not reclaim BT route after ${retryDelaysMs.size} attempts (preempted=$preempted) - reverting"
-                )
-                handleScoDisconnect(targetStreamer, preempted = preempted)
-            } finally {
+                if (!scoOrchestrator.isHeadsetConnected()) {
+                    Log.i(TAG, "onBtRouteLost ($reason): BT headset no longer connected - handling disconnect")
+                    handleScoDisconnect(targetStreamer, preempted = false)
+                    return@launch
+                }
+
+                // Keep isReclaimingRoute = true across the confirmation settle window and subsequent
+                // retries so duplicate route-loss events cannot cancel and reset the 3-attempt bound.
+                isReclaimingRoute = true
+                val reclaimed = scoMutex.withLock {
+                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@withLock false
+
+                    val commDeviceNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try { audioManager?.communicationDevice } catch (_: Throwable) { null }
+                    } else {
+                        null
+                    }
+                    if (commDeviceNow != null && !ScoOrchestrator.isBluetoothVoiceDeviceType(commDeviceNow.type)) {
+                        sawNonBtPreemption = true
+                    }
+
+                    val scoActive = if (scoOrchestrator.isScoActive()) {
+                        true
+                    } else {
+                        Log.i(
+                            TAG,
+                            "onBtRouteLost ($reason): attempt ${attemptIndex + 1}/${retryDelaysMs.size} - reclaiming SCO/communication device"
+                        )
+                        scoOrchestrator.startScoAndWait(2500)
+                    }
+
+                    if (!scoActive) {
+                        Log.w(TAG, "onBtRouteLost: attempt ${attemptIndex + 1} failed to activate SCO")
+                        return@withLock false
+                    }
+
+                    val freshBtInput = scoOrchestrator.detectBtInputDevice() ?: BluetoothAudioConfig.getPreferredDevice()
+                    if (freshBtInput != null) {
+                        BluetoothAudioConfig.setPreferredDevice(freshBtInput)
+                    }
+
+                    ensureBluetoothAudioSourceRouted(targetStreamer, freshBtInput)
+                    true
+                }
+
+                if (reclaimed) {
+                    // Confirmation settle window: ensures Android / headset keeps the reclaimed route
+                    delayFn(350)
+                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
+                    val stillActive = scoOrchestrator.isScoActive()
+                    val btSource = (targetStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
+                    val recordRoutedOk = btSource == null ||
+                        !btSource.isStreamingFlow.value ||
+                        btSource.isRoutedToBluetooth()
+
+                    if (stillActive && recordRoutedOk) {
+                        Log.i(TAG, "onBtRouteLost ($reason): successfully reclaimed BT route on attempt ${attemptIndex + 1}")
+                        _scoStateFlow.tryEmit(ScoState.USING_BT)
+                        onBtRouteReclaimed?.invoke()
+                        return@launch
+                    } else {
+                        Log.w(
+                            TAG,
+                            "onBtRouteLost: attempt ${attemptIndex + 1} did not stick (stillActive=$stillActive, recordRoutedOk=$recordRoutedOk)"
+                        )
+                    }
+                }
+            }
+
+            if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
+            val headsetStillConnected = scoOrchestrator.isHeadsetConnected()
+            val preempted = headsetStillConnected || sawNonBtPreemption
+            Log.i(
+                TAG,
+                "onBtRouteLost ($reason): could not reclaim BT route after ${retryDelaysMs.size} attempts (preempted=$preempted) - reverting"
+            )
+            handleScoDisconnect(targetStreamer, preempted = preempted)
+        }
+        reclaimRouteJob = job
+        job.invokeOnCompletion {
+            if (reclaimRouteJob === job) {
                 isReclaimingRoute = false
             }
         }
+        job.start()
     }
 
     /**
@@ -1035,6 +1038,7 @@ class BluetoothAudioManager internal constructor(
         synchronized(listenerLock) {
             reclaimRouteJob?.cancel()
             reclaimRouteJob = null
+            isReclaimingRoute = false
             usbVerifyJob?.cancel()
             usbVerifyJob = null
 
