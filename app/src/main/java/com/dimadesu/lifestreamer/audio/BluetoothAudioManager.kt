@@ -69,6 +69,8 @@ class BluetoothAudioManager internal constructor(
     @Volatile private var disconnectJob: Job? = null
     @Volatile private var reclaimRouteJob: Job? = null
     @Volatile private var usbVerifyJob: Job? = null
+    private val listenerLock = Any()
+    private var isCleanedUp = false
     private var scoDisconnectReceiver: BroadcastReceiver? = null
     private var commDeviceListener: Any? = null // AudioManager.OnCommunicationDeviceChangedListener on API 31+
     private var audioDeviceCallback: AudioDeviceCallback? = null
@@ -554,67 +556,70 @@ class BluetoothAudioManager internal constructor(
      */
     @Suppress("DEPRECATION")
     private fun registerScoDisconnectReceiver(streamerInstance: ISingleStreamer?) {
-        if (streamerInstance != null) activeStreamer = streamerInstance
-        attachSourceRoutingMonitor(activeStreamer ?: streamerInstance)
-        if (!registerPlatformListeners) return
-        val ctx = context ?: return
+        synchronized(listenerLock) {
+            if (!BluetoothAudioConfig.isEnabled() || isCleanedUp) return
+            if (streamerInstance != null) activeStreamer = streamerInstance
+            attachSourceRoutingMonitor(activeStreamer ?: streamerInstance)
+            if (!registerPlatformListeners) return
+            val ctx = context ?: return
 
-        if (scoDisconnectReceiver == null) {
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(context: Context?, intent: Intent?) {
-                    intent?.let { i ->
-                        if (i.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
-                            val state = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
-                            val prevState = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_PREVIOUS_STATE, -1)
-                            // Ignore initial sticky DISCONNECTED broadcast if SCO wasn't previously connected
-                            if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED &&
-                                prevState == AudioManager.SCO_AUDIO_STATE_CONNECTED &&
-                                BluetoothAudioConfig.isEnabled() &&
-                                _scoStateFlow.value == ScoState.USING_BT
-                            ) {
-                                Log.i(TAG, "SCO disconnect broadcast detected - checking if BT headset is still available to reclaim")
+            if (scoDisconnectReceiver == null) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        intent?.let { i ->
+                            if (i.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
+                                val state = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
+                                val prevState = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_PREVIOUS_STATE, -1)
+                                // Ignore initial sticky DISCONNECTED broadcast if SCO wasn't previously connected
+                                if (state == AudioManager.SCO_AUDIO_STATE_DISCONNECTED &&
+                                    prevState == AudioManager.SCO_AUDIO_STATE_CONNECTED &&
+                                    BluetoothAudioConfig.isEnabled() &&
+                                    _scoStateFlow.value == ScoState.USING_BT
+                                ) {
+                                    Log.i(TAG, "SCO disconnect broadcast detected - checking if BT headset is still available to reclaim")
+                                    onBtRouteLost(
+                                        streamerInstance = activeStreamer ?: streamerInstance,
+                                        preemptedByNonBt = false,
+                                        reason = "ACTION_SCO_AUDIO_STATE_UPDATED DISCONNECTED"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+                ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                scoDisconnectReceiver = receiver
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && commDeviceListener == null) {
+                try {
+                    val audioManager = getAudioManager()
+                    if (audioManager != null) {
+                        val listener = AudioManager.OnCommunicationDeviceChangedListener { device ->
+                            if (!BluetoothAudioConfig.isEnabled()) return@OnCommunicationDeviceChangedListener
+                            val isBt = device != null && ScoOrchestrator.isBluetoothVoiceDeviceType(device.type)
+                            if (!isBt && _scoStateFlow.value == ScoState.USING_BT) {
+                                val reason = if (device != null) {
+                                    "communicationDevice changed to ${device.productName} (type=${device.type})"
+                                } else {
+                                    "communicationDevice cleared (null)"
+                                }
+                                Log.i(TAG, "BT route interrupted ($reason) - checking if BT headset is still available to reclaim")
                                 onBtRouteLost(
                                     streamerInstance = activeStreamer ?: streamerInstance,
-                                    preemptedByNonBt = false,
-                                    reason = "ACTION_SCO_AUDIO_STATE_UPDATED DISCONNECTED"
+                                    preemptedByNonBt = device != null,
+                                    reason = reason
                                 )
                             }
                         }
+                        audioManager.addOnCommunicationDeviceChangedListener(ctx.mainExecutor, listener)
+                        commDeviceListener = listener
                     }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to register OnCommunicationDeviceChangedListener: ${t.message}")
                 }
-            }
-
-            val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-            ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            scoDisconnectReceiver = receiver
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && commDeviceListener == null) {
-            try {
-                val audioManager = getAudioManager()
-                if (audioManager != null) {
-                    val listener = AudioManager.OnCommunicationDeviceChangedListener { device ->
-                        if (!BluetoothAudioConfig.isEnabled()) return@OnCommunicationDeviceChangedListener
-                        val isBt = device != null && ScoOrchestrator.isBluetoothVoiceDeviceType(device.type)
-                        if (!isBt && _scoStateFlow.value == ScoState.USING_BT) {
-                            val reason = if (device != null) {
-                                "communicationDevice changed to ${device.productName} (type=${device.type})"
-                            } else {
-                                "communicationDevice cleared (null)"
-                            }
-                            Log.i(TAG, "BT route interrupted ($reason) - checking if BT headset is still available to reclaim")
-                            onBtRouteLost(
-                                streamerInstance = activeStreamer ?: streamerInstance,
-                                preemptedByNonBt = device != null,
-                                reason = reason
-                            )
-                        }
-                    }
-                    audioManager.addOnCommunicationDeviceChangedListener(ctx.mainExecutor, listener)
-                    commDeviceListener = listener
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to register OnCommunicationDeviceChangedListener: ${t.message}")
             }
         }
     }
@@ -903,50 +908,52 @@ class BluetoothAudioManager internal constructor(
      * without requiring BLUETOOTH_CONNECT permission.
      */
     private fun registerBtDeviceCallback() {
-        if (!registerPlatformListeners) return
-        if (audioDeviceCallback != null) return
+        synchronized(listenerLock) {
+            if (!registerPlatformListeners || !BluetoothAudioConfig.isEnabled() || isCleanedUp) return
+            if (audioDeviceCallback != null) return
 
-        val audioManager = getAudioManager()
-        if (audioManager != null) {
-            val callback = object : AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-                    val hadUsbAdded = addedDevices?.any { d ->
-                        try {
-                            isUsbAudioDeviceType(d.type)
-                        } catch (_: Throwable) {
-                            false
+            val audioManager = getAudioManager()
+            if (audioManager != null) {
+                val callback = object : AudioDeviceCallback() {
+                    override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                        val hadUsbAdded = addedDevices?.any { d ->
+                            try {
+                                isUsbAudioDeviceType(d.type)
+                            } catch (_: Throwable) {
+                                false
+                            }
+                        } ?: false
+                        if (hadUsbAdded) {
+                            Log.d(TAG, "AudioDeviceCallback: USB audio device added - scheduling BT route check")
+                            scheduleUsbHotplugRouteCheck()
                         }
-                    } ?: false
-                    if (hadUsbAdded) {
-                        Log.d(TAG, "AudioDeviceCallback: USB audio device added - scheduling BT route check")
-                        scheduleUsbHotplugRouteCheck()
+                    }
+
+                    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                        val hadBtRemoved = removedDevices?.any { d ->
+                            try {
+                                ScoOrchestrator.isBluetoothVoiceDeviceType(d.type)
+                            } catch (_: Throwable) {
+                                false
+                            }
+                        } ?: false
+                        if (hadBtRemoved) {
+                            Log.d(TAG, "AudioDeviceCallback: BT voice device removed")
+                            handleDeviceDisconnect()
+                        }
                     }
                 }
-
-                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-                    val hadBtRemoved = removedDevices?.any { d ->
-                        try {
-                            ScoOrchestrator.isBluetoothVoiceDeviceType(d.type)
-                        } catch (_: Throwable) {
-                            false
-                        }
-                    } ?: false
-                    if (hadBtRemoved) {
-                        Log.d(TAG, "AudioDeviceCallback: BT voice device removed")
-                        handleDeviceDisconnect()
-                    }
+                try {
+                    audioManager.registerAudioDeviceCallback(callback, mainHandler)
+                    audioDeviceCallback = callback
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed to register AudioDeviceCallback: ${t.message}")
                 }
             }
-            try {
-                audioManager.registerAudioDeviceCallback(callback, mainHandler)
-                audioDeviceCallback = callback
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to register AudioDeviceCallback: ${t.message}")
-            }
+
+            // Start polling monitor as fallback
+            startDeviceMonitor()
         }
-
-        // Start polling monitor as fallback
-        startDeviceMonitor()
     }
 
     /**
@@ -1009,41 +1016,45 @@ class BluetoothAudioManager internal constructor(
      * Unregister AudioDeviceCallback and stop device monitor job.
      */
     private fun unregisterBtDeviceCallback() {
-        try {
-            val audioManager = getAudioManager()
-            audioDeviceCallback?.let { audioManager?.unregisterAudioDeviceCallback(it) }
-        } catch (_: Throwable) {}
-        audioDeviceCallback = null
+        synchronized(listenerLock) {
+            try {
+                val audioManager = getAudioManager()
+                audioDeviceCallback?.let { audioManager?.unregisterAudioDeviceCallback(it) }
+            } catch (_: Throwable) {}
+            audioDeviceCallback = null
 
-        btDeviceMonitorJob?.cancel()
-        btDeviceMonitorJob = null
+            btDeviceMonitorJob?.cancel()
+            btDeviceMonitorJob = null
+        }
     }
 
     /**
      * Unregister SCO disconnect receiver and communication device listener.
      */
     private fun unregisterScoDisconnectReceiver() {
-        reclaimRouteJob?.cancel()
-        reclaimRouteJob = null
-        usbVerifyJob?.cancel()
-        usbVerifyJob = null
+        synchronized(listenerLock) {
+            reclaimRouteJob?.cancel()
+            reclaimRouteJob = null
+            usbVerifyJob?.cancel()
+            usbVerifyJob = null
 
-        val btSource = (activeStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
-        btSource?.onNonBtRoutingDetected = null
+            val btSource = (activeStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
+            btSource?.onNonBtRoutingDetected = null
 
-        try {
-            scoDisconnectReceiver?.let { context?.unregisterReceiver(it) }
-        } catch (_: Throwable) {}
-        scoDisconnectReceiver = null
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                val listener = commDeviceListener as? AudioManager.OnCommunicationDeviceChangedListener
-                if (listener != null) {
-                    getAudioManager()?.removeOnCommunicationDeviceChangedListener(listener)
-                }
+                scoDisconnectReceiver?.let { context?.unregisterReceiver(it) }
             } catch (_: Throwable) {}
-            commDeviceListener = null
+            scoDisconnectReceiver = null
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    val listener = commDeviceListener as? AudioManager.OnCommunicationDeviceChangedListener
+                    if (listener != null) {
+                        getAudioManager()?.removeOnCommunicationDeviceChangedListener(listener)
+                    }
+                } catch (_: Throwable) {}
+                commDeviceListener = null
+            }
         }
     }
 
@@ -1051,6 +1062,9 @@ class BluetoothAudioManager internal constructor(
      * Cleanup all Bluetooth resources and callbacks.
      */
     fun cleanup() {
+        synchronized(listenerLock) {
+            isCleanedUp = true
+        }
         scoSwitchJob?.cancel()
         policyDisableJob?.cancel()
         disconnectJob?.cancel()
