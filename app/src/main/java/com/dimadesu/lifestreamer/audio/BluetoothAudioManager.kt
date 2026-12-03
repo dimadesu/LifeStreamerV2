@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Manages Bluetooth audio routing and SCO / LE Audio link negotiation
@@ -73,7 +74,7 @@ class BluetoothAudioManager internal constructor(
     private var audioDeviceCallback: AudioDeviceCallback? = null
     @Volatile private var btDeviceMonitorJob: Job? = null
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
-    @Volatile private var isHandlingDisconnect = false
+    private val isHandlingDisconnect = AtomicBoolean(false)
     @Volatile private var isReclaimingRoute = false
     @Volatile private var activeStreamer: ISingleStreamer? = null
 
@@ -656,7 +657,7 @@ class BluetoothAudioManager internal constructor(
         preemptedByNonBt: Boolean,
         reason: String
     ) {
-        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return
+        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return
         if (isReclaimingRoute) {
             Log.d(TAG, "onBtRouteLost ($reason): reclaim already in progress, skipping duplicate trigger")
             return
@@ -672,7 +673,7 @@ class BluetoothAudioManager internal constructor(
             try {
                 for ((attemptIndex, settleDelayMs) in retryDelaysMs.withIndex()) {
                     delayFn(settleDelayMs)
-                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
+                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
 
                     val audioManager = getAudioManager()
                     if (isPhoneCallActive(audioManager)) {
@@ -691,7 +692,7 @@ class BluetoothAudioManager internal constructor(
                     // retries so duplicate route-loss events cannot cancel and reset the 3-attempt bound.
                     isReclaimingRoute = true
                     val reclaimed = scoMutex.withLock {
-                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@withLock false
+                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@withLock false
 
                         val commDeviceNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             try { audioManager?.communicationDevice } catch (_: Throwable) { null }
@@ -729,7 +730,7 @@ class BluetoothAudioManager internal constructor(
                     if (reclaimed) {
                         // Confirmation settle window: ensures Android / headset keeps the reclaimed route
                         delayFn(350)
-                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
+                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
                         val stillActive = scoOrchestrator.isScoActive()
                         val btSource = (targetStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
                         val recordRoutedOk = btSource == null ||
@@ -750,7 +751,7 @@ class BluetoothAudioManager internal constructor(
                     }
                 }
 
-                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
+                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
                 val headsetStillConnected = scoOrchestrator.isHeadsetConnected()
                 val preempted = headsetStillConnected || sawNonBtPreemption
                 Log.i(
@@ -826,14 +827,14 @@ class BluetoothAudioManager internal constructor(
      * catching devices that silently reroute without firing OnCommunicationDeviceChangedListener.
      */
     private fun scheduleUsbHotplugRouteCheck() {
-        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return
+        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return
         if (_scoStateFlow.value != ScoState.USING_BT) return
         if (reclaimRouteJob?.isActive == true) return
 
         usbVerifyJob?.cancel()
         usbVerifyJob = scope.launch(dispatcher) {
             delayFn(400)
-            if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
+            if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
             if (_scoStateFlow.value != ScoState.USING_BT) return@launch
             if (reclaimRouteJob?.isActive == true) return@launch
 
@@ -863,8 +864,7 @@ class BluetoothAudioManager internal constructor(
      * (when UI is unbound) also clear [BluetoothAudioConfig] and do not re-trigger SCO negotiation.
      */
     private fun handleScoDisconnect(streamerInstance: ISingleStreamer?, preempted: Boolean = false) {
-        if (isHandlingDisconnect) return
-        isHandlingDisconnect = true
+        if (!isHandlingDisconnect.compareAndSet(false, true)) return
         clearPolicyAndCallbacks()
         _scoStateFlow.tryEmit(if (preempted) ScoState.PREEMPTED else ScoState.DISCONNECTED)
         val targetStreamer = streamerInstance ?: activeStreamer
@@ -892,7 +892,7 @@ class BluetoothAudioManager internal constructor(
         disconnectJob = job
         job.invokeOnCompletion {
             if (disconnectJob === job) {
-                isHandlingDisconnect = false
+                isHandlingDisconnect.set(false)
             }
         }
         job.start()
@@ -955,14 +955,14 @@ class BluetoothAudioManager internal constructor(
     internal fun handleDeviceDisconnect() {
         scope.launch(dispatcher) {
             try {
-                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
+                if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) return@launch
 
                 val btDevice = scoOrchestrator.detectBtInputDevice()
                 val headsetConnected = btDevice != null || scoOrchestrator.isHeadsetConnected()
 
                 Log.d(TAG, "BT device disconnect check: btDevice=${btDevice?.id ?: -1}, headsetConnected=$headsetConnected")
 
-                if (!headsetConnected && BluetoothAudioConfig.isEnabled() && !isHandlingDisconnect) {
+                if (!headsetConnected && BluetoothAudioConfig.isEnabled() && !isHandlingDisconnect.get()) {
                     Log.i(TAG, "BT device disconnected and no BT input remains - reverting policy")
                     revertPolicy()
                 }
@@ -981,7 +981,7 @@ class BluetoothAudioManager internal constructor(
             var consecutiveMisses = 0
             while (true) {
                 try {
-                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) break
+                    if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect.get()) break
 
                     val headsetConnected = scoOrchestrator.isHeadsetConnected()
 
@@ -992,7 +992,7 @@ class BluetoothAudioManager internal constructor(
                         Log.d(TAG, "BT monitor: no device found (misses=$consecutiveMisses)")
                     }
 
-                    if (consecutiveMisses >= 2 && BluetoothAudioConfig.isEnabled() && !isHandlingDisconnect) {
+                    if (consecutiveMisses >= 2 && BluetoothAudioConfig.isEnabled() && !isHandlingDisconnect.get()) {
                         Log.i(TAG, "BT monitor: device missing for multiple checks - reverting policy")
                         revertPolicy()
                         break

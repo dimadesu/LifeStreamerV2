@@ -50,8 +50,8 @@ class BluetoothAudioSource(
         private const val SILENCE_FRAME_SLEEP_MS = 20L
     }
 
-    private var audioRecord: AudioRecord? = null
-    private var currentPreferredDevice: AudioDeviceInfo? = preferredDevice
+    @Volatile private var audioRecord: AudioRecord? = null
+    @Volatile private var currentPreferredDevice: AudioDeviceInfo? = preferredDevice
     private var routingListener: AudioRouting.OnRoutingChangedListener? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile var onNonBtRoutingDetected: ((AudioDeviceInfo?) -> Unit)? = null

@@ -33,12 +33,12 @@ class AudioPassthroughManager(
     private val context: Context,
     private var config: AudioPassthroughConfig = AudioPassthroughConfig()
 ) {
-    private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
     private var passthroughThread: Thread? = null
     @Volatile
     private var isRunning = false
-    private var preferredDevice: AudioDeviceInfo? = null
+    @Volatile private var preferredDevice: AudioDeviceInfo? = null
 
     /**
      * Set preferred audio device for recording (e.g., Bluetooth device).
