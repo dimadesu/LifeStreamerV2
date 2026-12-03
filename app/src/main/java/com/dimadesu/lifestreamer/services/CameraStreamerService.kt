@@ -397,19 +397,26 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         }
 
         // Observe audio config changes and update passthrough if monitoring is active
-        serviceScope.launch {
+        serviceScope.launch(Dispatchers.Default) {
             storageRepository.audioConfigFlow
                 .distinctUntilChanged()
                 .drop(1) // Skip initial emission to avoid updating on startup
                 .collect { audioConfig ->
                     if (audioConfig != null) {
+                        val audioSourceType = storageRepository.audioSourceTypeFlow.first()
                         val passthroughConfig = com.dimadesu.lifestreamer.audio.AudioPassthroughConfig(
                             sampleRate = audioConfig.sampleRate,
                             channelConfig = audioConfig.channelConfig,
-                            audioFormat = audioConfig.byteFormat
+                            audioFormat = audioConfig.byteFormat,
+                            audioSourceType = audioSourceType
                         )
-                        audioPassthroughManager.setConfig(passthroughConfig)
-                        Log.i(TAG, "Audio passthrough config updated from settings: ${audioConfig.sampleRate}Hz, ${if (audioConfig.channelConfig == android.media.AudioFormat.CHANNEL_IN_STEREO) "STEREO" else "MONO"}")
+                        if (isPassthroughActiveOrStarting()) {
+                            Log.i(TAG, "Audio config updated while passthrough active - restarting passthrough: ${audioConfig.sampleRate}Hz, ${if (audioConfig.channelConfig == android.media.AudioFormat.CHANNEL_IN_STEREO) "STEREO" else "MONO"}, source=$audioSourceType")
+                            restartPassthrough(com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled())
+                        } else {
+                            audioPassthroughManager.setConfig(passthroughConfig)
+                            Log.i(TAG, "Audio passthrough config updated from settings: ${audioConfig.sampleRate}Hz, ${if (audioConfig.channelConfig == android.media.AudioFormat.CHANNEL_IN_STEREO) "STEREO" else "MONO"}, source=$audioSourceType")
+                        }
                     }
                 }
         }
