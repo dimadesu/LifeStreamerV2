@@ -131,9 +131,10 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         com.dimadesu.lifestreamer.audio.AudioPassthroughManager(applicationContext)
     }
     
-    // Track passthrough restart job to prevent concurrent restarts
-    private var passthroughRestartJob: kotlinx.coroutines.Job? = null
-    private var passthroughStartJob: kotlinx.coroutines.Job? = null
+    // Track passthrough lifecycle jobs to prevent concurrent start/stop/restart races
+    @Volatile private var passthroughRestartJob: kotlinx.coroutines.Job? = null
+    @Volatile private var passthroughStartJob: kotlinx.coroutines.Job? = null
+    @Volatile private var passthroughStopJob: kotlinx.coroutines.Job? = null
 
     private fun isPassthroughActiveOrStarting(): Boolean =
         _isPassthroughRunning.value ||
@@ -1684,7 +1685,8 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
     }
 
     private fun restartPassthrough(enabled: Boolean) {
-        // Cancel any ongoing start/restart to prevent race conditions
+        // Cancel any ongoing start/stop/restart to prevent race conditions
+        passthroughStopJob?.cancel()
         passthroughStartJob?.cancel()
         passthroughRestartJob?.cancel()
 
@@ -1780,6 +1782,7 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
      * Only uses BT if explicitly enabled via BluetoothAudioConfig.
      */
     fun startAudioPassthrough() {
+        passthroughStopJob?.cancel()
         passthroughRestartJob?.cancel()
         passthroughStartJob?.cancel()
         passthroughStartJob = serviceScope.launch(Dispatchers.Default) {
@@ -1840,20 +1843,22 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
     fun stopAudioPassthrough() {
         passthroughRestartJob?.cancel()
         passthroughStartJob?.cancel()
-        serviceScope.launch(Dispatchers.Default) {
+        passthroughStopJob?.cancel()
+        passthroughStopJob = serviceScope.launch(Dispatchers.Default) {
             try {
                 audioPassthroughManager.stop()
                 _isPassthroughRunning.tryEmit(false)
                 Log.i(TAG, "Audio passthrough stopped")
                 
                 // Keep SCO active only if the streamer is actively streaming or capturing (VU meter)
-                // with BluetoothAudioSource — stopping SCO while active would drop the BT route and
-                // revert the stream source to built-in mic even though the BT toggle is still on.
+                // with a mic-based source, or if passthrough was restarted concurrently.
                 bluetoothAudioManager.releaseScoIfIdle(
                     streamer = streamer,
-                    isPassthroughRunning = false,
+                    isPassthroughRunning = isPassthroughActiveOrStarting(),
                     isReconnecting = _isReconnecting.value
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop audio passthrough: ${e.message}", e)
             }
