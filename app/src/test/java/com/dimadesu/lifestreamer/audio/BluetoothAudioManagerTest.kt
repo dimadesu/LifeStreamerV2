@@ -528,4 +528,52 @@ class BluetoothAudioManagerTest {
         collector.cancel()
         scope.cancel()
     }
+
+    @Test
+    fun startScoFailure_restoresNormalAudioModeForStreamAndPassthrough() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = true
+            scoActive = false
+            startResults = ArrayDeque(listOf(false, false))
+        }
+        val modesSet = mutableListOf<Int>()
+        var clockMs = 0L
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val harness = createFakeStreamer()
+
+        // 1) Streaming negotiation failure
+        BluetoothAudioConfig.setEnabled(true)
+        manager.attemptScoNegotiationAndSwitch(harness.streamer)
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertEquals(1, fakeSco.stopCalls.get())
+        assertEquals(listOf(AudioManager.MODE_NORMAL), modesSet)
+
+        // 2) Passthrough negotiation failure
+        modesSet.clear()
+        BluetoothAudioConfig.setEnabled(true)
+        val passthroughOk = manager.startScoForPassthrough()
+        yield()
+
+        assertFalse(passthroughOk)
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertEquals(2, fakeSco.stopCalls.get())
+        assertEquals(listOf(AudioManager.MODE_NORMAL), modesSet)
+
+        scope.cancel()
+    }
 }

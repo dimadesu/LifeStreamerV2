@@ -313,7 +313,7 @@ class BluetoothAudioManager internal constructor(
             val connected = scoOrchestrator.startScoAndWait(4000)
             if (!connected) {
                 Log.i(TAG, "SCO orchestration: SCO did not connect")
-                scoOrchestrator.stopScoQuietly()
+                stopScoAndResetAudio()
                 recreateMicSource(streamerInstance)
                 emitFailureAndResetToIdle()
                 return
@@ -386,7 +386,7 @@ class BluetoothAudioManager internal constructor(
             }
             if (!connected) {
                 Log.i(TAG, "Passthrough SCO: SCO did not connect")
-                scoOrchestrator.stopScoQuietly()
+                stopScoAndResetAudio()
                 emitFailureAndResetToIdle()
                 return@withLock false
             }
