@@ -7,7 +7,6 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioRouting
 import android.media.MediaRecorder
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -31,10 +30,9 @@ import java.nio.ByteBuffer
  * App-level Bluetooth-backed audio source that implements the StreamPack public/internal
  * interfaces without depending on StreamPack internal sealed classes.
  *
- * This implementation intentionally mirrors the minimal behavior of `AudioRecordSource` so it
- * can be used by the app as a drop-in replacement. It prefers the provided `AudioDeviceInfo`
- * when building `AudioRecord` by using reflection to call `setPreferredDevice` on the builder
- * when supported.
+ * This implementation mirrors the minimal behavior of `AudioRecordSource` so it can be used
+ * as a drop-in replacement, pinning `AudioRecord` to the provided `AudioDeviceInfo` via
+ * `setPreferredDevice` and monitoring actual hardware routing via `OnRoutingChangedListener`.
  */
 @OptIn(InternalStreamPackApi::class)
 class BluetoothAudioSource(
@@ -54,7 +52,7 @@ class BluetoothAudioSource(
 
     private var audioRecord: AudioRecord? = null
     private var currentPreferredDevice: AudioDeviceInfo? = preferredDevice
-    private var routingListener: Any? = null // AudioRouting.OnRoutingChangedListener on API 24+
+    private var routingListener: AudioRouting.OnRoutingChangedListener? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile var onNonBtRoutingDetected: ((AudioDeviceInfo?) -> Unit)? = null
     private var _bufferSize: Int = 0
@@ -68,10 +66,9 @@ class BluetoothAudioSource(
     private var consecutiveReadErrors: Int = 0
 
     /**
-     * Returns the actual hardware input device Android has routed this AudioRecord to (API 23+).
+     * Returns the actual hardware input device Android has routed this AudioRecord to.
      */
     fun getRoutedDevice(): AudioDeviceInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         return try {
             audioRecord?.routedDevice
         } catch (_: Throwable) {
@@ -97,7 +94,6 @@ class BluetoothAudioSource(
      */
     fun repinPreferredDevice(device: AudioDeviceInfo?): Boolean {
         currentPreferredDevice = device
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
         val ar = audioRecord ?: return false
         return try {
             val success = ar.setPreferredDevice(device)
@@ -132,62 +128,50 @@ class BluetoothAudioSource(
         // keeping minBufferSize unchanged for StreamPack frame buffer sizing.
         val recordBufferSize = _bufferSize * 2
 
-        audioRecord = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val audioFormat = AudioFormat.Builder()
-                .setEncoding(config.byteFormat)
-                .setSampleRate(config.sampleRate)
-                .setChannelMask(config.channelConfig)
-                .build()
+        val audioFormat = AudioFormat.Builder()
+            .setEncoding(config.byteFormat)
+            .setSampleRate(config.sampleRate)
+            .setChannelMask(config.channelConfig)
+            .build()
 
-            Log.i(TAG, "Creating AudioRecord with audioSourceType=$audioSourceType, bufferSize=$recordBufferSize")
-            
-            val record = AudioRecord.Builder()
-                .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(recordBufferSize)
-                .setAudioSource(audioSourceType)
-                .build()
+        Log.i(TAG, "Creating AudioRecord with audioSourceType=$audioSourceType, bufferSize=$recordBufferSize")
 
-            // Set preferred device for Bluetooth routing
-            val targetDevice = currentPreferredDevice
-            if (targetDevice != null) {
-                val success = record.setPreferredDevice(targetDevice)
-                Log.i(TAG, "Set preferred device: ${targetDevice.productName}, success=$success")
-            }
+        val record = AudioRecord.Builder()
+            .setAudioFormat(audioFormat)
+            .setBufferSizeInBytes(recordBufferSize)
+            .setAudioSource(audioSourceType)
+            .build()
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                val listener = AudioRouting.OnRoutingChangedListener { router ->
-                    val routed = try { router?.routedDevice } catch (_: Throwable) { null }
-                    val isBt = routed != null && try {
-                        ScoOrchestrator.isBluetoothVoiceDeviceType(routed.type)
-                    } catch (_: Throwable) {
-                        false
-                    }
-                    Log.i(
-                        TAG,
-                        "AudioRecord routing changed: device=${routed?.productName} (type=${routed?.type}, isBt=$isBt)"
-                    )
-                    if (!isBt && _isStreamingFlow.value && BluetoothAudioConfig.isEnabled()) {
-                        onNonBtRoutingDetected?.invoke(routed)
-                    }
-                }
-                try {
-                    record.addOnRoutingChangedListener(listener, mainHandler)
-                    routingListener = listener
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Failed to add OnRoutingChangedListener: ${e.message}")
-                }
-            }
-
-            record
-        } else {
-            AudioRecord(
-                audioSourceType,
-                config.sampleRate,
-                config.channelConfig,
-                config.byteFormat,
-                _bufferSize
-            )
+        // Set preferred device for Bluetooth routing
+        val targetDevice = currentPreferredDevice
+        if (targetDevice != null) {
+            val success = record.setPreferredDevice(targetDevice)
+            Log.i(TAG, "Set preferred device: ${targetDevice.productName}, success=$success")
         }
+
+        val listener = AudioRouting.OnRoutingChangedListener { router ->
+            val routed = try { router?.routedDevice } catch (_: Throwable) { null }
+            val isBt = routed != null && try {
+                ScoOrchestrator.isBluetoothVoiceDeviceType(routed.type)
+            } catch (_: Throwable) {
+                false
+            }
+            Log.i(
+                TAG,
+                "AudioRecord routing changed: device=${routed?.productName} (type=${routed?.type}, isBt=$isBt)"
+            )
+            if (!isBt && _isStreamingFlow.value && BluetoothAudioConfig.isEnabled()) {
+                onNonBtRoutingDetected?.invoke(routed)
+            }
+        }
+        try {
+            record.addOnRoutingChangedListener(listener, mainHandler)
+            routingListener = listener
+        } catch (e: Throwable) {
+            Log.w(TAG, "Failed to add OnRoutingChangedListener: ${e.message}")
+        }
+
+        audioRecord = record
 
         if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
             release()
@@ -221,14 +205,9 @@ class BluetoothAudioSource(
         _isStreamingFlow.tryEmit(false)
         onNonBtRoutingDetected = null
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                val listener = routingListener as? AudioRouting.OnRoutingChangedListener
-                if (listener != null) {
-                    audioRecord?.removeOnRoutingChangedListener(listener)
-                }
-            } catch (_: Throwable) {}
-        }
+        try {
+            routingListener?.let { audioRecord?.removeOnRoutingChangedListener(it) }
+        } catch (_: Throwable) {}
         routingListener = null
 
         audioRecord?.release()

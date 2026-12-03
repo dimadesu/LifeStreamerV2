@@ -24,9 +24,6 @@ object BluetoothAudioConfig {
      * Whether Bluetooth mic is enabled app-wide.
      * Defaults to false - user must explicitly enable via UI toggle.
      */
-    @Volatile
-    private var enabledFlag: Boolean = false
-
     private val _isEnabledFlow = MutableStateFlow(false)
     val isEnabledFlow: StateFlow<Boolean> = _isEnabledFlow.asStateFlow()
     
@@ -35,7 +32,6 @@ object BluetoothAudioConfig {
      * @param v true to prefer Bluetooth mic when available, false to use built-in mic
      */
     fun setEnabled(v: Boolean) {
-        enabledFlag = v
         _isEnabledFlow.value = v
     }
     
@@ -43,7 +39,7 @@ object BluetoothAudioConfig {
      * Check if Bluetooth mic preference is currently enabled.
      * @return true if BT mic should be preferred, false otherwise
      */
-    fun isEnabled(): Boolean = enabledFlag
+    fun isEnabled(): Boolean = _isEnabledFlow.value
 
     /**
      * Currently detected/preferred Bluetooth input device.

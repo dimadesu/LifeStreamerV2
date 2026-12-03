@@ -508,7 +508,7 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                     if (!_isPassthroughRunning.value || !com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) {
                         return@launch
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !audioPassthroughManager.isRoutedToBluetooth()) {
+                    if (!audioPassthroughManager.isRoutedToBluetooth()) {
                         val freshBtDevice = com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.getPreferredDevice()
                         if (freshBtDevice != null) {
                             audioPassthroughManager.repinPreferredDevice(freshBtDevice)

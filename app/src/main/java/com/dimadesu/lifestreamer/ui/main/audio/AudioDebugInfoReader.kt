@@ -5,7 +5,6 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.os.Build
 import android.util.Log
 import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
@@ -98,11 +97,7 @@ class AudioDebugInfoReader(private val application: Application) {
         var hasActiveRecording = false
 
         val routedDeviceInfo: AudioDeviceInfo? = (audioSource as? BluetoothAudioSource)?.getRoutedDevice()
-            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                try { ourConfig?.audioDevice } catch (_: Throwable) { null }
-            } else {
-                null
-            }
+            ?: try { ourConfig?.audioDevice } catch (_: Throwable) { null }
         val routedDeviceDisplay = routedDeviceInfo?.let { formatAudioDevice(it) }
 
         if (ourConfig != null) {

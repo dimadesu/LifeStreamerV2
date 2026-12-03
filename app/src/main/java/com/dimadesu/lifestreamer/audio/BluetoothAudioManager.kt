@@ -681,7 +681,6 @@ class BluetoothAudioManager(
                         val btSource = (targetStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
                         val recordRoutedOk = btSource == null ||
                             !btSource.isStreamingFlow.value ||
-                            Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
                             btSource.isRoutedToBluetooth()
 
                         if (stillActive && recordRoutedOk) {
@@ -725,7 +724,6 @@ class BluetoothAudioManager(
         val currentSource = audioStreamer.audioInput.sourceFlow.value
         val btSource = currentSource as? BluetoothAudioSource ?: return
         if (!btSource.isStreamingFlow.value) return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
 
         if (btSource.isRoutedToBluetooth()) {
             Log.d(TAG, "ensureBluetoothAudioSourceRouted: AudioRecord already routed to Bluetooth")
@@ -785,7 +783,6 @@ class BluetoothAudioManager(
             val btSource = (activeStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
             val recordNeedsReclaim = btSource != null &&
                 btSource.isStreamingFlow.value &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                 !btSource.isRoutedToBluetooth()
 
             if (!scoActive || recordNeedsReclaim) {
