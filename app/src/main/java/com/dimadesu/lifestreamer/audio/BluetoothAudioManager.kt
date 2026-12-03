@@ -679,45 +679,43 @@ class BluetoothAudioManager internal constructor(
                         return@launch
                     }
 
+                    // Keep isReclaimingRoute = true across the confirmation settle window and subsequent
+                    // retries so duplicate route-loss events cannot cancel and reset the 3-attempt bound.
                     isReclaimingRoute = true
-                    val reclaimed = try {
-                        scoMutex.withLock {
-                            if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@withLock false
+                    val reclaimed = scoMutex.withLock {
+                        if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@withLock false
 
-                            val commDeviceNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                try { audioManager?.communicationDevice } catch (_: Throwable) { null }
-                            } else {
-                                null
-                            }
-                            if (commDeviceNow != null && !ScoOrchestrator.isBluetoothVoiceDeviceType(commDeviceNow.type)) {
-                                sawNonBtPreemption = true
-                            }
-
-                            val scoActive = if (scoOrchestrator.isScoActive()) {
-                                true
-                            } else {
-                                Log.i(
-                                    TAG,
-                                    "onBtRouteLost ($reason): attempt ${attemptIndex + 1}/${retryDelaysMs.size} - reclaiming SCO/communication device"
-                                )
-                                scoOrchestrator.startScoAndWait(2500)
-                            }
-
-                            if (!scoActive) {
-                                Log.w(TAG, "onBtRouteLost: attempt ${attemptIndex + 1} failed to activate SCO")
-                                return@withLock false
-                            }
-
-                            val freshBtInput = scoOrchestrator.detectBtInputDevice() ?: BluetoothAudioConfig.getPreferredDevice()
-                            if (freshBtInput != null) {
-                                BluetoothAudioConfig.setPreferredDevice(freshBtInput)
-                            }
-
-                            ensureBluetoothAudioSourceRouted(targetStreamer, freshBtInput)
-                            true
+                        val commDeviceNow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            try { audioManager?.communicationDevice } catch (_: Throwable) { null }
+                        } else {
+                            null
                         }
-                    } finally {
-                        isReclaimingRoute = false
+                        if (commDeviceNow != null && !ScoOrchestrator.isBluetoothVoiceDeviceType(commDeviceNow.type)) {
+                            sawNonBtPreemption = true
+                        }
+
+                        val scoActive = if (scoOrchestrator.isScoActive()) {
+                            true
+                        } else {
+                            Log.i(
+                                TAG,
+                                "onBtRouteLost ($reason): attempt ${attemptIndex + 1}/${retryDelaysMs.size} - reclaiming SCO/communication device"
+                            )
+                            scoOrchestrator.startScoAndWait(2500)
+                        }
+
+                        if (!scoActive) {
+                            Log.w(TAG, "onBtRouteLost: attempt ${attemptIndex + 1} failed to activate SCO")
+                            return@withLock false
+                        }
+
+                        val freshBtInput = scoOrchestrator.detectBtInputDevice() ?: BluetoothAudioConfig.getPreferredDevice()
+                        if (freshBtInput != null) {
+                            BluetoothAudioConfig.setPreferredDevice(freshBtInput)
+                        }
+
+                        ensureBluetoothAudioSourceRouted(targetStreamer, freshBtInput)
+                        true
                     }
 
                     if (reclaimed) {

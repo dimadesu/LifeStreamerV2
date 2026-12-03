@@ -791,4 +791,60 @@ class BluetoothAudioManagerTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun onBtRouteLost_duplicateTriggerDuringConfirmationWindow_doesNotResetRetryBudget() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = true
+            scoActive = false
+            startResults = ArrayDeque(listOf(true, true, true, true, true))
+        }
+        var clockMs = 0L
+        val observedStates = mutableListOf<BluetoothAudioManager.ScoState>()
+        lateinit var manager: BluetoothAudioManager
+
+        manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms ->
+                clockMs += ms
+                if (ms == 350L) {
+                    // Simulate route dropping again during the 350ms confirmation window
+                    // and firing a duplicate onBtRouteLost callback.
+                    fakeSco.scoActive = false
+                    manager.onBtRouteLost(
+                        streamerInstance = null,
+                        preemptedByNonBt = true,
+                        reason = "duplicate drop during confirm"
+                    )
+                }
+            },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val collector = launch(Dispatchers.Unconfined) {
+            manager.scoStateFlow.collect { observedStates.add(it) }
+        }
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(streamerInstance = null, preemptedByNonBt = true, reason = "initial drop")
+        yield()
+
+        assertEquals("Retry loop must remain bounded to 3 attempts", 3, fakeSco.startCalls.get())
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertTrue(
+            "Expected PREEMPTED after exhausting 3 retries, got $observedStates",
+            observedStates.contains(BluetoothAudioManager.ScoState.PREEMPTED)
+        )
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        collector.cancel()
+        scope.cancel()
+    }
 }
