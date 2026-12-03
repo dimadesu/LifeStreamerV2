@@ -63,15 +63,15 @@ class BluetoothAudioManager internal constructor(
     )
 
     private val scoMutex = Mutex()
-    private var scoSwitchJob: Job? = null
-    private var policyDisableJob: Job? = null
-    private var disconnectJob: Job? = null
-    private var reclaimRouteJob: Job? = null
-    private var usbVerifyJob: Job? = null
+    @Volatile private var scoSwitchJob: Job? = null
+    @Volatile private var policyDisableJob: Job? = null
+    @Volatile private var disconnectJob: Job? = null
+    @Volatile private var reclaimRouteJob: Job? = null
+    @Volatile private var usbVerifyJob: Job? = null
     private var scoDisconnectReceiver: BroadcastReceiver? = null
     private var commDeviceListener: Any? = null // AudioManager.OnCommunicationDeviceChangedListener on API 31+
     private var audioDeviceCallback: AudioDeviceCallback? = null
-    private var btDeviceMonitorJob: Job? = null
+    @Volatile private var btDeviceMonitorJob: Job? = null
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var isHandlingDisconnect = false
     @Volatile private var isReclaimingRoute = false
@@ -95,6 +95,7 @@ class BluetoothAudioManager internal constructor(
     /**
      * Tracks if SCO was started specifically for passthrough monitoring
      */
+    @Volatile
     var scoStartedForPassthrough: Boolean = false
         private set
 
@@ -1047,8 +1048,8 @@ class BluetoothAudioManager internal constructor(
         reclaimRouteJob?.cancel()
         usbVerifyJob?.cancel()
         onBtRouteReclaimed = null
-        activeStreamer = null
         unregisterScoDisconnectReceiver()
+        activeStreamer = null
         unregisterBtDeviceCallback()
         stopScoAndResetAudio()
     }
