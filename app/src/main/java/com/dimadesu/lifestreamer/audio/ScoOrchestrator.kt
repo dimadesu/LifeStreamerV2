@@ -187,6 +187,12 @@ class ScoOrchestrator(
         }
     }
 
+    private enum class ModernScoResult {
+        CONNECTED,
+        REJECTED,
+        TIMED_OUT
+    }
+
     /**
      * Start Bluetooth SCO / communication routing and wait for it to become active.
      * On Android 12+, uses setCommunicationDevice() with the detected BT sink communication device.
@@ -199,19 +205,21 @@ class ScoOrchestrator(
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Try modern API first, fallback to legacy using the remaining timeout budget
+            // Try modern API first; only fall back to legacy if the modern API rejected the
+            // request (e.g. no communication sink device listed or setCommunicationDevice=false).
             val startMs = System.currentTimeMillis()
-            val modernResult = startScoModern(audioManager, timeoutMs)
-            if (modernResult) {
-                true
-            } else {
-                val remainingMs = (timeoutMs - (System.currentTimeMillis() - startMs)).coerceAtLeast(0L)
-                if (remainingMs <= 0L) {
-                    Log.i(TAG, "startScoAndWait: modern API failed and timeout budget exhausted")
-                    false
-                } else {
-                    Log.i(TAG, "startScoAndWait: modern API failed, falling back to legacy (${remainingMs}ms remaining)")
-                    startScoLegacy(audioManager, remainingMs)
+            when (startScoModern(audioManager, timeoutMs)) {
+                ModernScoResult.CONNECTED -> true
+                ModernScoResult.TIMED_OUT -> false
+                ModernScoResult.REJECTED -> {
+                    val remainingMs = (timeoutMs - (System.currentTimeMillis() - startMs)).coerceAtLeast(0L)
+                    if (remainingMs <= 0L) {
+                        Log.i(TAG, "startScoAndWait: modern API rejected and timeout budget exhausted")
+                        false
+                    } else {
+                        Log.i(TAG, "startScoAndWait: modern API unavailable/rejected, falling back to legacy (${remainingMs}ms remaining)")
+                        startScoLegacy(audioManager, remainingMs)
+                    }
                 }
             }
         } else {
@@ -220,11 +228,11 @@ class ScoOrchestrator(
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private suspend fun startScoModern(audioManager: AudioManager, timeoutMs: Long): Boolean {
+    private suspend fun startScoModern(audioManager: AudioManager, timeoutMs: Long): ModernScoResult {
         val btCommDevice = detectBtCommunicationDevice(audioManager)
         if (btCommDevice == null) {
             Log.w(TAG, "startScoModern: No BT communication sink device found")
-            return false
+            return ModernScoResult.REJECTED
         }
 
         // Set audio mode to communication BEFORE setting communication device
@@ -240,7 +248,7 @@ class ScoOrchestrator(
 
         if (audioManager.communicationDevice?.id == btCommDevice.id) {
             Log.i(TAG, "startScoModern: communication device already active for ${btCommDevice.productName}")
-            return true
+            return ModernScoResult.CONNECTED
         }
 
         val accepted = try {
@@ -252,20 +260,19 @@ class ScoOrchestrator(
             false
         }
 
-        if (!accepted) return false
+        if (!accepted) return ModernScoResult.REJECTED
 
-        // Wait until communicationDevice actually reflects the BT device
-        val waitLimit = minOf(timeoutMs, 2000L)
-        val deadline = System.currentTimeMillis() + waitLimit
+        // Wait up to the caller's full timeout budget for the communication device to become active
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (isScoActiveModern(audioManager)) {
-                return true
+                return ModernScoResult.CONNECTED
             }
             delay(100)
         }
-        Log.w(TAG, "startScoModern: communicationDevice did not switch to BT within ${waitLimit}ms")
+        Log.w(TAG, "startScoModern: communicationDevice did not switch to BT within ${timeoutMs}ms")
         stopScoModern(audioManager)
-        return false
+        return ModernScoResult.TIMED_OUT
     }
 
     @Suppress("DEPRECATION")
