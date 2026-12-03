@@ -305,6 +305,7 @@ class BluetoothAudioManager internal constructor(
             if (currentSource is BluetoothAudioSource) {
                 if (scoOrchestrator.isScoActive()) {
                     Log.i(TAG, "SCO orchestration: audio source already Bluetooth and SCO active - verifying")
+                    ensureBluetoothAudioSourceRouted(streamerInstance, preferred)
                     registerScoDisconnectReceiver(streamerInstance)
                     if (!verifyAndEmitUsingBt(1200)) {
                         stopScoAndResetAudio()
@@ -361,7 +362,8 @@ class BluetoothAudioManager internal constructor(
                     return
                 }
             } else {
-                Log.i(TAG, "SCO orchestration: SCO reconnected for existing Bluetooth audio source")
+                Log.i(TAG, "SCO orchestration: SCO reconnected for existing Bluetooth audio source - verifying AudioRecord routing")
+                ensureBluetoothAudioSourceRouted(streamerInstance, preferred)
             }
 
             // Register disconnect monitoring and verify routing
