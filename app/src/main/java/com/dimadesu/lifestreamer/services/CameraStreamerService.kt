@@ -469,21 +469,20 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 .collectLatest { (micActive, btActive, passthroughAndReconnecting) ->
                     val (isPassthrough, _) = passthroughAndReconnecting
                     if (!com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) return@collectLatest
-                    if (!btActive && !isPassthrough) {
-                        if (micActive) {
-                            // Mic-based streaming/capture became active (e.g. UI resumed) while BT policy is enabled
-                            bluetoothAudioManager.onStreamingStarted(streamer)
-                        } else {
-                            // Brief grace delay so quick transitions (e.g. applyAudioConfigSafely
-                            // stopping & restarting capture, or passthrough toggle restarts) do not
-                            // tear down and renegotiate SCO unnecessarily.
-                            delay(400)
-                            bluetoothAudioManager.releaseScoIfIdle(
-                                streamer = streamer,
-                                isPassthroughRunning = isPassthroughActiveOrStarting(),
-                                isReconnecting = _isReconnecting.value
-                            )
-                        }
+                    if (!btActive && micActive) {
+                        // Mic-based streaming/capture became active (e.g. UI resumed or stream started
+                        // while passthrough was already running) while BT policy is enabled
+                        bluetoothAudioManager.onStreamingStarted(streamer)
+                    } else if (!btActive && !isPassthrough) {
+                        // Brief grace delay so quick transitions (e.g. applyAudioConfigSafely
+                        // stopping & restarting capture, or passthrough toggle restarts) do not
+                        // tear down and renegotiate SCO unnecessarily.
+                        delay(400)
+                        bluetoothAudioManager.releaseScoIfIdle(
+                            streamer = streamer,
+                            isPassthroughRunning = isPassthroughActiveOrStarting(),
+                            isReconnecting = _isReconnecting.value
+                        )
                     } else if (btActive && !bluetoothAudioManager.isScoActive()) {
                         // BluetoothAudioSource resumed capture/streaming after SCO was released while idle
                         bluetoothAudioManager.onStreamingStarted(streamer)
