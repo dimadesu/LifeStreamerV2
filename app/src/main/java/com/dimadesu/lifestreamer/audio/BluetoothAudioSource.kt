@@ -53,7 +53,7 @@ class BluetoothAudioSource(
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var currentPreferredDevice: AudioDeviceInfo? = preferredDevice
     private var routingListener: AudioRouting.OnRoutingChangedListener? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     @Volatile var onNonBtRoutingDetected: ((AudioDeviceInfo?) -> Unit)? = null
     private var _bufferSize: Int = 0
     override val minBufferSize: Int

@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.dimadesu.lifestreamer.ApplicationConstants
+import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
 import com.dimadesu.lifestreamer.audio.ConditionalAudioSourceFactory
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
@@ -200,9 +201,10 @@ class AudioDrawerController(
                 storageRepository.saveAudioSourceType(sourceType)
                 Log.d(TAG, "Saved audio source type to DataStore")
 
-                // Only switch to built-in mic if BT mic, SYS AUDIO, and RTMP source are all inactive.
-                // When BT, MP, or RTMP is active, the preference is saved and will apply next time
-                // ConditionalAudioSourceFactory is used (e.g. after SYS AUDIO is toggled off).
+                // Only switch mic source if SYS AUDIO and RTMP source are inactive.
+                // When MP or RTMP is active, the preference is saved and will apply next time
+                // a mic-based source is created. When BT mic is active, recreate BluetoothAudioSource
+                // via CameraStreamerService so SCO and routing monitoring remain intact.
                 val btActive = host.isBluetoothMicActive
                 val sysAudioActive = host.isSystemAudioActive
                 // Also check the live audio source: _activeRtmpIndex is posted asynchronously and the
@@ -211,23 +213,36 @@ class AudioDrawerController(
                 val rtmpActive = host.isRtmpSourceActive ||
                     liveAudioSource is IMediaProjectionSource ||
                     liveAudioSource is ExoPlayerAudioSource
-                if (btActive || sysAudioActive || rtmpActive) {
+                if (sysAudioActive || rtmpActive) {
                     Log.i(
                         TAG,
                         "Audio source preference saved but not applied — " +
-                            "BT=$btActive, SYS=$sysAudioActive, RTMP=$rtmpActive override is active"
+                            "SYS=$sysAudioActive, RTMP=$rtmpActive override is active"
                     )
+                } else if (btActive) {
+                    val recreated = host.service?.recreateBluetoothAudioSourceIfActive() ?: false
+                    if (recreated) {
+                        Log.i(TAG, "Bluetooth audio source recreated with: ${audioSourceName(sourceType)}")
+                    } else if (liveAudioSource != null && liveAudioSource !is BluetoothAudioSource) {
+                        currentStreamer.setAudioSource(ConditionalAudioSourceFactory())
+                        Log.i(TAG, "Audio source changed to: ${audioSourceName(sourceType)} (BT pending)")
+                    }
                 } else {
                     currentStreamer.setAudioSource(ConditionalAudioSourceFactory())
                     Log.i(TAG, "Audio source changed to: ${audioSourceName(sourceType)}")
                 }
 
-                // If audio monitoring is enabled and we actually switched the source, restart passthrough
-                if (!btActive && !sysAudioActive && !rtmpActive && host.isMonitorAudioOn) {
+                // If audio monitoring is enabled and mic audio is active, restart passthrough
+                if (!sysAudioActive && !rtmpActive && host.isMonitorAudioOn) {
                     Log.i(TAG, "Restarting audio passthrough with new settings")
-                    host.service?.stopAudioPassthrough()
-                    delay(100) // Small delay to ensure clean restart
-                    host.service?.startAudioPassthrough()
+                    val service = host.service
+                    if (btActive) {
+                        service?.restartAudioPassthroughIfRunning()
+                    } else {
+                        service?.stopAudioPassthrough()
+                        delay(100) // Small delay to ensure clean restart
+                        service?.startAudioPassthrough()
+                    }
                 }
 
                 // Refresh debug info only if the drawer is visible

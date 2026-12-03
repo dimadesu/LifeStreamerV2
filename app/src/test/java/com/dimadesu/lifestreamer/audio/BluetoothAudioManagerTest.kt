@@ -496,7 +496,14 @@ class BluetoothAudioManagerTest {
         val dummyMicSource = Proxy.newProxyInstance(
             IAudioSource::class.java.classLoader,
             arrayOf(IAudioSource::class.java)
-        ) { _, _, _ -> null } as IAudioSource
+        ) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "DummyMicSource"
+                else -> null
+            }
+        } as IAudioSource
         val harness = createFakeStreamer(initialSource = dummyMicSource)
 
         val collector = launch(Dispatchers.Unconfined) {
@@ -895,6 +902,62 @@ class BluetoothAudioManagerTest {
         assertEquals(1, fakeSco.stopCalls.get())
         assertFalse(fakeSco.scoActive)
         assertEquals(listOf(AudioManager.MODE_NORMAL), modesSet)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun recreateBluetoothAudioSourceIfActive_recreatesOnlyWhenEnabledAndBluetoothSourceActive() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { scoActive = true }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = {},
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val btSource = BluetoothAudioSource(
+            context = android.content.ContextWrapper(null),
+            preferredDevice = null
+        )
+        val dummyMicSource = Proxy.newProxyInstance(
+            IAudioSource::class.java.classLoader,
+            arrayOf(IAudioSource::class.java)
+        ) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "DummyMicSource"
+                else -> null
+            }
+        } as IAudioSource
+
+        val harness = createFakeStreamer(initialSource = btSource)
+
+        // Disabled policy -> must not recreate
+        BluetoothAudioConfig.setEnabled(false)
+        assertFalse(manager.recreateBluetoothAudioSourceIfActive(harness.streamer))
+        assertTrue(harness.setAudioSourceFactories.isEmpty())
+
+        // Enabled policy with non-Bluetooth source -> must not recreate
+        BluetoothAudioConfig.setEnabled(true)
+        harness.sourceFlow.value = dummyMicSource
+        assertFalse(manager.recreateBluetoothAudioSourceIfActive(harness.streamer))
+        assertTrue(harness.setAudioSourceFactories.isEmpty())
+
+        // Enabled policy with active BluetoothAudioSource -> must recreate with forceRecreate=true
+        harness.sourceFlow.value = btSource
+        assertTrue(manager.recreateBluetoothAudioSourceIfActive(harness.streamer))
+        assertEquals(1, harness.setAudioSourceFactories.size)
+        val factory = harness.setAudioSourceFactories.single()
+        assertTrue(factory is BluetoothAudioSourceFactory)
+        assertFalse("Factory must force recreation even when source is BluetoothAudioSource", factory.isSourceEquals(btSource))
 
         scope.cancel()
     }
