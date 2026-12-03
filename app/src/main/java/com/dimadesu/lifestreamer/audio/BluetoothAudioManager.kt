@@ -290,11 +290,17 @@ class BluetoothAudioManager internal constructor(
 
         scoMutex.withLock {
             if (!BluetoothAudioConfig.isEnabled()) return@withLock
-            _scoStateFlow.tryEmit(ScoState.TRYING)
 
-            // Check if already using Bluetooth source
+            // Check if already using a non-mic or Bluetooth source
             val audioInput = (streamerInstance as? IWithAudioSource)?.audioInput
             val currentSource = audioInput?.sourceFlow?.value
+            if (isNonMicAudioSource(currentSource)) {
+                Log.i(TAG, "SCO orchestration skipped: non-mic audio source is active")
+                return@withLock
+            }
+
+            _scoStateFlow.tryEmit(ScoState.TRYING)
+
             if (currentSource is BluetoothAudioSource) {
                 if (scoOrchestrator.isScoActive()) {
                     Log.i(TAG, "SCO orchestration: audio source already Bluetooth and SCO active - verifying")
@@ -320,6 +326,15 @@ class BluetoothAudioManager internal constructor(
                 return
             }
 
+            // Re-check policy and active audio source after SCO negotiation (e.g. switched to RTMP/SYS AUDIO)
+            val latestSource = audioInput?.sourceFlow?.value
+            if (!BluetoothAudioConfig.isEnabled() || isNonMicAudioSource(latestSource)) {
+                Log.i(TAG, "SCO orchestration aborted after connect: policy disabled or non-mic audio source active")
+                stopScoAndResetAudio()
+                _scoStateFlow.tryEmit(ScoState.IDLE)
+                return@withLock
+            }
+
             // Refresh preferred input device after SCO/communication link is active
             if (preferred == null) {
                 preferred = scoOrchestrator.detectBtInputDevice()
@@ -328,7 +343,7 @@ class BluetoothAudioManager internal constructor(
                 }
             }
 
-            if (currentSource !is BluetoothAudioSource) {
+            if (latestSource !is BluetoothAudioSource) {
                 Log.i(TAG, "SCO orchestration: SCO connected - switching audio source to Bluetooth")
 
                 // Switch to Bluetooth source
@@ -774,6 +789,10 @@ class BluetoothAudioManager internal constructor(
         isPhoneCallActiveFn?.let { return it() }
         val mode = try { audioManager?.mode } catch (_: Throwable) { null }
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE
+    }
+
+    private fun isNonMicAudioSource(source: Any?): Boolean {
+        return source is IMediaProjectionSource || source is ExoPlayerAudioSource
     }
 
     private fun isUsbAudioDeviceType(type: Int): Boolean {

@@ -2,6 +2,7 @@ package com.dimadesu.lifestreamer.audio
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import io.github.thibaultbee.streampack.core.elements.sources.IMediaProjectionSource
 import io.github.thibaultbee.streampack.core.elements.sources.audio.IAudioSource
 import io.github.thibaultbee.streampack.core.interfaces.IWithAudioSource
 import io.github.thibaultbee.streampack.core.pipelines.inputs.IAudioInput
@@ -71,7 +72,8 @@ class BluetoothAudioManagerTest {
 
     private data class FakeStreamerHarness(
         val streamer: ISingleStreamer,
-        val setAudioSourceFactories: MutableList<IAudioSource.Factory>
+        val setAudioSourceFactories: MutableList<IAudioSource.Factory>,
+        val sourceFlow: MutableStateFlow<IAudioSource?>
     )
 
     private fun createFakeStreamer(
@@ -113,7 +115,7 @@ class BluetoothAudioManagerTest {
             }
         } as ISingleStreamer
 
-        return FakeStreamerHarness(streamer, recordedFactories)
+        return FakeStreamerHarness(streamer, recordedFactories, sourceFlow)
     }
 
     @Before
@@ -637,6 +639,51 @@ class BluetoothAudioManagerTest {
         drainQueue()
 
         assertFalse("Subsequent disconnect must be processed", BluetoothAudioConfig.isEnabled())
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun attemptScoNegotiation_abortsIfNonMicSourceActivatesDuringNegotiation() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController()
+        val modesSet = mutableListOf<Int>()
+        var clockMs = 0L
+
+        val mediaProjectionAudioSource = Proxy.newProxyInstance(
+            IAudioSource::class.java.classLoader,
+            arrayOf(IAudioSource::class.java, IMediaProjectionSource::class.java)
+        ) { _, _, _ -> null } as IAudioSource
+
+        val harness = createFakeStreamer()
+
+        // Simulate switching to a non-mic audio source while startScoAndWait() is in flight
+        fakeSco.startScoHook = {
+            harness.sourceFlow.value = mediaProjectionAudioSource
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.attemptScoNegotiationAndSwitch(harness.streamer)
+
+        assertTrue(
+            "Must not overwrite non-mic source with BluetoothAudioSourceFactory",
+            harness.setAudioSourceFactories.isEmpty()
+        )
+        assertEquals("SCO must be stopped when aborting for non-mic source", 1, fakeSco.stopCalls.get())
+        assertTrue(modesSet.contains(AudioManager.MODE_NORMAL))
         assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
 
         scope.cancel()
