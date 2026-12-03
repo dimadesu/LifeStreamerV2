@@ -583,6 +583,7 @@ class BluetoothAudioManager internal constructor(
             if (scoDisconnectReceiver == null) {
                 val receiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
+                        if (isInitialStickyBroadcast) return
                         intent?.let { i ->
                             if (i.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
                                 val state = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)
@@ -606,7 +607,7 @@ class BluetoothAudioManager internal constructor(
                 }
 
                 val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-                ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
                 scoDisconnectReceiver = receiver
             }
 
