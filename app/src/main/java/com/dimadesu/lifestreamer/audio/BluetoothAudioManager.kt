@@ -431,14 +431,17 @@ class BluetoothAudioManager internal constructor(
 
     /**
      * Stop SCO that was started for passthrough.
+     * Serialized via [scoMutex] so it never races with concurrent SCO negotiation.
      */
-    fun stopScoForPassthrough() {
-        if (scoStartedForPassthrough) {
-            unregisterScoDisconnectReceiver()
-            stopScoAndResetAudio()
-            scoStartedForPassthrough = false
-            _scoStateFlow.tryEmit(ScoState.IDLE)
-            Log.i(TAG, "Stopped SCO that was started for passthrough")
+    suspend fun stopScoForPassthrough() {
+        scoMutex.withLock {
+            if (scoStartedForPassthrough) {
+                unregisterScoDisconnectReceiver()
+                stopScoAndResetAudio()
+                scoStartedForPassthrough = false
+                _scoStateFlow.tryEmit(ScoState.IDLE)
+                Log.i(TAG, "Stopped SCO that was started for passthrough")
+            }
         }
     }
 
@@ -448,11 +451,16 @@ class BluetoothAudioManager internal constructor(
     fun isScoActive(): Boolean = scoOrchestrator.isScoActive()
 
     /**
-     * Ensure Bluetooth SCO / communication routing is cleared and audio mode is NORMAL.
-     * Used by callers such as passthrough startup when Bluetooth mic policy is disabled.
+     * Ensure Bluetooth SCO / communication routing is cleared and audio mode is NORMAL
+     * when Bluetooth mic policy is disabled. Serialized via [scoMutex] so it never races
+     * with a concurrent BT re-enable or negotiation.
      */
-    fun ensureScoStopped() {
-        stopScoAndResetAudio()
+    suspend fun ensureScoStopped() {
+        scoMutex.withLock {
+            if (!BluetoothAudioConfig.isEnabled()) {
+                stopScoAndResetAudio()
+            }
+        }
     }
 
     /**

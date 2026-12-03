@@ -847,4 +847,57 @@ class BluetoothAudioManagerTest {
         collector.cancel()
         scope.cancel()
     }
+
+    @Test
+    fun ensureScoStopped_serializesViaScoMutex_andSkipsStopWhenPolicyEnabled() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController()
+        val startEntered = CompletableDeferred<Unit>()
+        val allowStartToFinish = CompletableDeferred<Unit>()
+        val modesSet = mutableListOf<Int>()
+        var clockMs = 0L
+
+        fakeSco.startScoHook = {
+            startEntered.complete(Unit)
+            allowStartToFinish.await()
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val harness = createFakeStreamer()
+        BluetoothAudioConfig.setEnabled(true)
+
+        val negotiateJob = async { manager.attemptScoNegotiationAndSwitch(harness.streamer) }
+        startEntered.await()
+
+        // Concurrent ensureScoStopped must wait on scoMutex and NOT tear down SCO while policy is enabled
+        val stopJob = launch { manager.ensureScoStopped() }
+        yield()
+        assertEquals(0, fakeSco.stopCalls.get())
+
+        allowStartToFinish.complete(Unit)
+        negotiateJob.await()
+        stopJob.join()
+        assertEquals("ensureScoStopped must not stop SCO while BT policy is enabled", 0, fakeSco.stopCalls.get())
+        assertTrue(fakeSco.scoActive)
+
+        // Once policy is disabled, ensureScoStopped stops SCO and restores MODE_NORMAL
+        BluetoothAudioConfig.setEnabled(false)
+        manager.ensureScoStopped()
+        assertEquals(1, fakeSco.stopCalls.get())
+        assertFalse(fakeSco.scoActive)
+        assertEquals(listOf(AudioManager.MODE_NORMAL), modesSet)
+
+        scope.cancel()
+    }
 }
