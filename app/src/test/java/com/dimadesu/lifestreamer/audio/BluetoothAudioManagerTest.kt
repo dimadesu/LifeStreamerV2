@@ -465,4 +465,67 @@ class BluetoothAudioManagerTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun handleDeviceDisconnect_whenStreamingWithoutPassthrough_stopsScoResetsModeAndRecreatesMicSource() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = true
+            scoActive = true
+        }
+        val modesSet = mutableListOf<Int>()
+        val observedStates = mutableListOf<BluetoothAudioManager.ScoState>()
+        var clockMs = 0L
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { modesSet.add(it) },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val dummyMicSource = Proxy.newProxyInstance(
+            IAudioSource::class.java.classLoader,
+            arrayOf(IAudioSource::class.java)
+        ) { _, _, _ -> null } as IAudioSource
+        val harness = createFakeStreamer(initialSource = dummyMicSource)
+
+        val collector = launch(Dispatchers.Unconfined) {
+            manager.scoStateFlow.collect { observedStates.add(it) }
+        }
+
+        // Establish active BT streaming session (scoStartedForPassthrough == false)
+        BluetoothAudioConfig.setEnabled(true)
+        manager.attemptScoNegotiationAndSwitch(harness.streamer)
+        assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
+        assertFalse(manager.scoStartedForPassthrough)
+        harness.setAudioSourceFactories.clear()
+        modesSet.clear()
+
+        // Headset is removed and AudioDeviceCallback fires before SCO disconnect broadcast
+        fakeSco.headsetConnected = false
+        manager.handleDeviceDisconnect()
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertEquals("SCO must be stopped when headset disappears", 1, fakeSco.stopCalls.get())
+        assertTrue("AudioManager.mode must be reset to MODE_NORMAL", modesSet.contains(AudioManager.MODE_NORMAL))
+        assertTrue(
+            "Streamer must revert to ConditionalAudioSourceFactory",
+            harness.setAudioSourceFactories.any { it is ConditionalAudioSourceFactory }
+        )
+        assertTrue(
+            "Expected DISCONNECTED state to be emitted, got $observedStates",
+            observedStates.contains(BluetoothAudioManager.ScoState.DISCONNECTED)
+        )
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        collector.cancel()
+        scope.cancel()
+    }
 }

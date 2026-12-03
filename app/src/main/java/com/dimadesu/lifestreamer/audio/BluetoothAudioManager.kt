@@ -906,7 +906,7 @@ class BluetoothAudioManager internal constructor(
     /**
      * Handle Bluetooth device disconnection.
      */
-    private fun handleDeviceDisconnect() {
+    internal fun handleDeviceDisconnect() {
         scope.launch(dispatcher) {
             try {
                 if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
@@ -1048,14 +1048,11 @@ class BluetoothAudioManager internal constructor(
     }
 
     /**
-     * Revert Bluetooth policy when monitored device disappears (disable, stop passthrough SCO if needed, emit FAILED).
+     * Revert Bluetooth policy when monitored device disappears: stop SCO, restore audio mode,
+     * revert any active BluetoothAudioSource on the streamer, and emit [ScoState.DISCONNECTED].
      */
     private fun revertPolicy() {
-        val hadPassthroughSco = scoStartedForPassthrough
-        if (hadPassthroughSco) {
-            stopScoAndResetAudio()
-        }
-        emitFailureAndResetToIdle()
+        handleScoDisconnect(activeStreamer, preempted = false)
     }
 
     /**
