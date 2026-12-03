@@ -7,9 +7,12 @@ import io.github.thibaultbee.streampack.core.interfaces.IWithAudioSource
 import io.github.thibaultbee.streampack.core.pipelines.inputs.IAudioInput
 import io.github.thibaultbee.streampack.core.streamers.single.ISingleStreamer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -573,6 +576,68 @@ class BluetoothAudioManagerTest {
         assertFalse(BluetoothAudioConfig.isEnabled())
         assertEquals(2, fakeSco.stopCalls.get())
         assertEquals(listOf(AudioManager.MODE_NORMAL), modesSet)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun cancellingDisconnectJobBeforeStart_doesNotLeaveIsHandlingDisconnectStuck() = runBlocking {
+        val queuedTasks = ArrayDeque<Runnable>()
+        val manualDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                queuedTasks.addLast(block)
+            }
+        }
+        fun drainQueue() {
+            while (queuedTasks.isNotEmpty()) {
+                queuedTasks.removeFirst().run()
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + manualDispatcher)
+        val fakeSco = FakeScoController().apply {
+            headsetConnected = false
+            scoActive = false
+        }
+        var clockMs = 0L
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = manualDispatcher
+        )
+
+        val harness = createFakeStreamer()
+
+        // Trigger disconnect via onBtRouteLost: first queued task runs onBtRouteLost -> handleScoDisconnect,
+        // which sets isHandlingDisconnect = true and enqueues disconnectJob without running it yet.
+        BluetoothAudioConfig.setEnabled(true)
+        manager.onBtRouteLost(harness.streamer, preemptedByNonBt = false, reason = "headset off")
+        assertTrue(queuedTasks.isNotEmpty())
+        queuedTasks.removeFirst().run() // runs onBtRouteLost -> queues disconnectJob
+
+        // Before disconnectJob executes, user rapidly re-enables BT mic (cancelling disconnectJob before start)
+        fakeSco.headsetConnected = true
+        manager.applyPolicy(enabled = true, streamer = harness.streamer, isStreaming = true)
+        drainQueue()
+
+        assertTrue(BluetoothAudioConfig.isEnabled())
+        assertEquals(BluetoothAudioManager.ScoState.USING_BT, manager.scoStateFlow.value)
+
+        // Now verify subsequent route loss is still handled (isHandlingDisconnect was NOT stuck true)
+        fakeSco.headsetConnected = false
+        fakeSco.scoActive = false
+        manager.onBtRouteLost(harness.streamer, preemptedByNonBt = false, reason = "second disconnect")
+        drainQueue()
+
+        assertFalse("Subsequent disconnect must be processed", BluetoothAudioConfig.isEnabled())
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
 
         scope.cancel()
     }

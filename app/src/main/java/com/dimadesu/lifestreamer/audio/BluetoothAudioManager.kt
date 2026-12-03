@@ -18,6 +18,7 @@ import io.github.thibaultbee.streampack.core.interfaces.IWithAudioSource
 import io.github.thibaultbee.streampack.core.streamers.single.ISingleStreamer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -829,7 +830,7 @@ class BluetoothAudioManager internal constructor(
         _scoStateFlow.tryEmit(if (preempted) ScoState.PREEMPTED else ScoState.DISCONNECTED)
         val targetStreamer = streamerInstance ?: activeStreamer
         disconnectJob?.cancel()
-        disconnectJob = scope.launch(dispatcher) {
+        val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
             try {
                 scoMutex.withLock {
                     if (BluetoothAudioConfig.isEnabled()) return@withLock
@@ -844,12 +845,18 @@ class BluetoothAudioManager internal constructor(
             } catch (t: Throwable) {
                 Log.w(TAG, "Failed to revert to mic on SCO disconnect: ${t.message}")
             } finally {
-                isHandlingDisconnect = false
                 if (!BluetoothAudioConfig.isEnabled()) {
                     _scoStateFlow.tryEmit(ScoState.IDLE)
                 }
             }
         }
+        disconnectJob = job
+        job.invokeOnCompletion {
+            if (disconnectJob === job) {
+                isHandlingDisconnect = false
+            }
+        }
+        job.start()
     }
 
     /**
