@@ -16,6 +16,7 @@ import com.dimadesu.lifestreamer.rtmp.audio.ExoPlayerAudioSource
 import io.github.thibaultbee.streampack.core.elements.sources.IMediaProjectionSource
 import io.github.thibaultbee.streampack.core.interfaces.IWithAudioSource
 import io.github.thibaultbee.streampack.core.streamers.single.ISingleStreamer
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,11 +41,25 @@ import kotlinx.coroutines.sync.withLock
  * @param context Application context
  * @param scope CoroutineScope for background operations
  */
-class BluetoothAudioManager(
-    private val context: Context,
-    private val scope: CoroutineScope
+class BluetoothAudioManager internal constructor(
+    private val context: Context?,
+    private val scope: CoroutineScope,
+    private val scoOrchestrator: ScoController,
+    private val delayFn: suspend (Long) -> Unit = ::delay,
+    private val nowMsFn: () -> Long = System::currentTimeMillis,
+    private val isPhoneCallActiveFn: (() -> Boolean)? = null,
+    private val setAudioModeFn: ((Int) -> Unit)? = null,
+    private val registerPlatformListeners: Boolean = true,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
-    private val scoOrchestrator = ScoOrchestrator(context)
+    constructor(
+        context: Context,
+        scope: CoroutineScope
+    ) : this(
+        context = context,
+        scope = scope,
+        scoOrchestrator = ScoOrchestrator(context)
+    )
 
     private val scoMutex = Mutex()
     private var scoSwitchJob: Job? = null
@@ -56,7 +71,7 @@ class BluetoothAudioManager(
     private var commDeviceListener: Any? = null // AudioManager.OnCommunicationDeviceChangedListener on API 31+
     private var audioDeviceCallback: AudioDeviceCallback? = null
     private var btDeviceMonitorJob: Job? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var isHandlingDisconnect = false
     @Volatile private var isReclaimingRoute = false
     @Volatile private var activeStreamer: ISingleStreamer? = null
@@ -113,7 +128,7 @@ class BluetoothAudioManager(
             // Tracked as policyDisableJob and serialized via scoMutex so a rapid OFF -> ON
             // toggle can cancel it cleanly and never be clobbered by stale teardown steps.
             if (streamer != null) {
-                policyDisableJob = scope.launch(Dispatchers.Default) {
+                policyDisableJob = scope.launch(dispatcher) {
                     try {
                         scoMutex.withLock {
                             if (BluetoothAudioConfig.isEnabled()) return@withLock
@@ -139,7 +154,7 @@ class BluetoothAudioManager(
                             } else {
                                 Log.i(TAG, "applyPolicy disable: Step 1 - switch to built-in mic before SCO stop")
                                 audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
-                                delay(200)
+                                delayFn(200)
                                 if (BluetoothAudioConfig.isEnabled()) return@withLock
                             }
 
@@ -147,7 +162,7 @@ class BluetoothAudioManager(
                             Log.i(TAG, "applyPolicy disable: Step 2 - stop SCO and reset audio")
                             stopScoAndResetAudio()
                             BluetoothAudioConfig.setPreferredDevice(null)
-                            delay(300)
+                            delayFn(300)
                             if (BluetoothAudioConfig.isEnabled()) return@withLock
 
                             // Step 3: Recreate audio source with fresh AudioRecord.
@@ -164,7 +179,7 @@ class BluetoothAudioManager(
                                 audioStreamer?.setAudioSource(ConditionalAudioSourceFactory())
                             }
 
-                            delay(150)
+                            delayFn(150)
                             if (!BluetoothAudioConfig.isEnabled()) {
                                 _scoStateFlow.tryEmit(ScoState.IDLE)
                             }
@@ -180,7 +195,7 @@ class BluetoothAudioManager(
                 }
             } else {
                 Log.w(TAG, "applyPolicy disable: No streamer available, just stopping SCO")
-                policyDisableJob = scope.launch(Dispatchers.Default) {
+                policyDisableJob = scope.launch(dispatcher) {
                     try {
                         scoMutex.withLock {
                             if (BluetoothAudioConfig.isEnabled()) return@withLock
@@ -206,8 +221,8 @@ class BluetoothAudioManager(
             // If streaming/mic active, attempt SCO orchestration immediately
             if (streamer != null && isStreaming) {
                 scoSwitchJob?.cancel()
-                scoSwitchJob = scope.launch(Dispatchers.Default) {
-                    delay(200)
+                scoSwitchJob = scope.launch(dispatcher) {
+                    delayFn(200)
                     attemptScoNegotiationAndSwitch(streamer)
                 }
             } else {
@@ -242,8 +257,8 @@ class BluetoothAudioManager(
         Log.i(TAG, "onStreamingStarted: BT toggle is ON, attempting SCO negotiation")
         policyDisableJob?.cancel()
         scoSwitchJob?.cancel()
-        scoSwitchJob = scope.launch(Dispatchers.Default) {
-            delay(200)
+        scoSwitchJob = scope.launch(dispatcher) {
+            delayFn(200)
             attemptScoNegotiationAndSwitch(streamer)
         }
     }
@@ -473,10 +488,10 @@ class BluetoothAudioManager(
      * @return true if verification succeeded and USING_BT emitted, false otherwise
      */
     private suspend fun verifyAndEmitUsingBt(timeoutMs: Long = 2000, pollMs: Long = 250): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
+        val deadline = nowMsFn() + timeoutMs
         var attempt = 0
 
-        while (System.currentTimeMillis() < deadline) {
+        while (nowMsFn() < deadline) {
             attempt++
             val isScoActive = try { scoOrchestrator.isScoActive() } catch (_: Throwable) { false }
 
@@ -487,7 +502,7 @@ class BluetoothAudioManager(
                 Log.i(TAG, "verifyAndEmitUsingBt: confirmed active SCO/communication routing - emitted USING_BT")
                 return true
             }
-            delay(pollMs)
+            delayFn(pollMs)
         }
 
         Log.i(TAG, "verifyAndEmitUsingBt: failed to confirm SCO routing after ${timeoutMs}ms")
@@ -502,6 +517,8 @@ class BluetoothAudioManager(
     private fun registerScoDisconnectReceiver(streamerInstance: ISingleStreamer?) {
         if (streamerInstance != null) activeStreamer = streamerInstance
         attachSourceRoutingMonitor(activeStreamer ?: streamerInstance)
+        if (!registerPlatformListeners) return
+        val ctx = context ?: return
 
         if (scoDisconnectReceiver == null) {
             val receiver = object : BroadcastReceiver() {
@@ -529,7 +546,7 @@ class BluetoothAudioManager(
             }
 
             val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             scoDisconnectReceiver = receiver
         }
 
@@ -554,7 +571,7 @@ class BluetoothAudioManager(
                             )
                         }
                     }
-                    audioManager.addOnCommunicationDeviceChangedListener(context.mainExecutor, listener)
+                    audioManager.addOnCommunicationDeviceChangedListener(ctx.mainExecutor, listener)
                     commDeviceListener = listener
                 }
             } catch (t: Throwable) {
@@ -596,7 +613,7 @@ class BluetoothAudioManager(
      *   Android moved AudioRecord off Bluetooth.
      * - Falls back cleanly to [handleScoDisconnect] if recovery fails after bounded retries.
      */
-    private fun onBtRouteLost(
+    internal fun onBtRouteLost(
         streamerInstance: ISingleStreamer?,
         preemptedByNonBt: Boolean,
         reason: String
@@ -610,13 +627,13 @@ class BluetoothAudioManager(
 
         // Debounce rapid hotplug bursts (e.g. USB detach/attach + SCO broadcast + commDevice null)
         reclaimRouteJob?.cancel()
-        reclaimRouteJob = scope.launch(Dispatchers.Default) {
+        reclaimRouteJob = scope.launch(dispatcher) {
             val retryDelaysMs = longArrayOf(300L, 600L, 1000L)
             var sawNonBtPreemption = preemptedByNonBt
 
             try {
                 for ((attemptIndex, settleDelayMs) in retryDelaysMs.withIndex()) {
-                    delay(settleDelayMs)
+                    delayFn(settleDelayMs)
                     if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
 
                     val audioManager = getAudioManager()
@@ -675,7 +692,7 @@ class BluetoothAudioManager(
 
                     if (reclaimed) {
                         // Confirmation settle window: ensures Android / headset keeps the reclaimed route
-                        delay(350)
+                        delayFn(350)
                         if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
                         val stillActive = scoOrchestrator.isScoActive()
                         val btSource = (targetStreamer as? IWithAudioSource)?.audioInput?.sourceFlow?.value as? BluetoothAudioSource
@@ -732,7 +749,7 @@ class BluetoothAudioManager(
 
         if (freshBtInput != null) {
             btSource.repinPreferredDevice(freshBtInput)
-            delay(200)
+            delayFn(200)
             if (btSource.isRoutedToBluetooth()) {
                 Log.i(TAG, "ensureBluetoothAudioSourceRouted: seamlessly re-pinned AudioRecord to Bluetooth")
                 return
@@ -753,6 +770,7 @@ class BluetoothAudioManager(
     }
 
     private fun isPhoneCallActive(audioManager: AudioManager?): Boolean {
+        isPhoneCallActiveFn?.let { return it() }
         val mode = try { audioManager?.mode } catch (_: Throwable) { null }
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE
     }
@@ -773,8 +791,8 @@ class BluetoothAudioManager(
         if (reclaimRouteJob?.isActive == true) return
 
         usbVerifyJob?.cancel()
-        usbVerifyJob = scope.launch(Dispatchers.Default) {
-            delay(400)
+        usbVerifyJob = scope.launch(dispatcher) {
+            delayFn(400)
             if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
             if (_scoStateFlow.value != ScoState.USING_BT) return@launch
             if (reclaimRouteJob?.isActive == true) return@launch
@@ -811,15 +829,15 @@ class BluetoothAudioManager(
         _scoStateFlow.tryEmit(if (preempted) ScoState.PREEMPTED else ScoState.DISCONNECTED)
         val targetStreamer = streamerInstance ?: activeStreamer
         disconnectJob?.cancel()
-        disconnectJob = scope.launch(Dispatchers.Default) {
+        disconnectJob = scope.launch(dispatcher) {
             try {
                 scoMutex.withLock {
                     if (BluetoothAudioConfig.isEnabled()) return@withLock
                     stopScoAndResetAudio()
-                    delay(250)
+                    delayFn(250)
                     if (BluetoothAudioConfig.isEnabled()) return@withLock
                     recreateMicSource(targetStreamer)
-                    delay(150)
+                    delayFn(150)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -839,6 +857,7 @@ class BluetoothAudioManager(
      * without requiring BLUETOOTH_CONNECT permission.
      */
     private fun registerBtDeviceCallback() {
+        if (!registerPlatformListeners) return
         if (audioDeviceCallback != null) return
 
         val audioManager = getAudioManager()
@@ -888,7 +907,7 @@ class BluetoothAudioManager(
      * Handle Bluetooth device disconnection.
      */
     private fun handleDeviceDisconnect() {
-        scope.launch(Dispatchers.Default) {
+        scope.launch(dispatcher) {
             try {
                 if (!BluetoothAudioConfig.isEnabled() || isHandlingDisconnect) return@launch
 
@@ -912,7 +931,7 @@ class BluetoothAudioManager(
      */
     private fun startDeviceMonitor() {
         btDeviceMonitorJob?.cancel()
-        btDeviceMonitorJob = scope.launch(Dispatchers.Default) {
+        btDeviceMonitorJob = scope.launch(dispatcher) {
             var consecutiveMisses = 0
             while (true) {
                 try {
@@ -935,7 +954,7 @@ class BluetoothAudioManager(
                 } catch (t: Throwable) {
                     Log.w(TAG, "BT monitor error: ${t.message}")
                 }
-                delay(2000)
+                delayFn(2000)
             }
         }
     }
@@ -967,7 +986,7 @@ class BluetoothAudioManager(
         btSource?.onNonBtRoutingDetected = null
 
         try {
-            scoDisconnectReceiver?.let { context.unregisterReceiver(it) }
+            scoDisconnectReceiver?.let { context?.unregisterReceiver(it) }
         } catch (_: Throwable) {}
         scoDisconnectReceiver = null
 
@@ -1020,8 +1039,8 @@ class BluetoothAudioManager(
     private fun emitFailureAndResetToIdle() {
         clearPolicyAndCallbacks()
         _scoStateFlow.tryEmit(ScoState.FAILED)
-        scope.launch(Dispatchers.Default) {
-            delay(350)
+        scope.launch(dispatcher) {
+            delayFn(350)
             if (!BluetoothAudioConfig.isEnabled() && _scoStateFlow.value == ScoState.FAILED) {
                 _scoStateFlow.tryEmit(ScoState.IDLE)
             }
@@ -1056,6 +1075,10 @@ class BluetoothAudioManager(
      * Set AudioManager mode.
      */
     private fun setAudioMode(mode: Int) {
+        setAudioModeFn?.let {
+            it(mode)
+            return
+        }
         try {
             getAudioManager()?.mode = mode
         } catch (_: Throwable) {}
@@ -1066,7 +1089,7 @@ class BluetoothAudioManager(
      */
     private fun getAudioManager(): AudioManager? {
         return try {
-            context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         } catch (_: Throwable) {
             null
         }

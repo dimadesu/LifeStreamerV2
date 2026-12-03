@@ -9,6 +9,18 @@ import androidx.annotation.RequiresApi
 import kotlinx.coroutines.delay
 
 /**
+ * Platform-independent contract for Bluetooth SCO / LE Audio link orchestration.
+ * Implemented by [ScoOrchestrator] on Android and faked in JVM unit tests.
+ */
+interface ScoController {
+    fun detectBtInputDevice(): AudioDeviceInfo?
+    fun isHeadsetConnected(): Boolean
+    fun isScoActive(): Boolean
+    suspend fun startScoAndWait(timeoutMs: Long): Boolean
+    fun stopScoQuietly()
+}
+
+/**
  * Helper class that centralizes SCO / LE Audio link orchestration
  * for Bluetooth HFP/BLE headset audio routing without requiring Bluetooth permissions.
  *
@@ -22,7 +34,7 @@ import kotlinx.coroutines.delay
  */
 class ScoOrchestrator(
     private val context: Context
-) {
+) : ScoController {
     companion object {
         private const val TAG = "ScoOrchestrator"
 
@@ -80,7 +92,7 @@ class ScoOrchestrator(
      *
      * @return AudioDeviceInfo for Bluetooth input device, or null if none found
      */
-    fun detectBtInputDevice(): AudioDeviceInfo? {
+    override fun detectBtInputDevice(): AudioDeviceInfo? {
         return try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             am?.getDevices(AudioManager.GET_DEVICES_INPUTS)
@@ -120,7 +132,7 @@ class ScoOrchestrator(
      * Check if a Bluetooth headset capable of voice input is currently connected,
      * using AudioManager APIs (no BLUETOOTH_CONNECT permission needed).
      */
-    fun isHeadsetConnected(): Boolean {
+    override fun isHeadsetConnected(): Boolean {
         if (detectBtInputDevice() != null) return true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && detectBtCommunicationDevice() != null) {
             return true
@@ -147,7 +159,7 @@ class ScoOrchestrator(
      *
      * @return true if Bluetooth voice routing is active, false otherwise
      */
-    fun isScoActive(): Boolean {
+    override fun isScoActive(): Boolean {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             isScoActiveModern(audioManager) || isScoActiveLegacy(audioManager)
@@ -183,7 +195,7 @@ class ScoOrchestrator(
      * @param timeoutMs Maximum time to wait for SCO activation in milliseconds
      * @return true if Bluetooth voice routing became active within timeout, false otherwise
      */
-    suspend fun startScoAndWait(timeoutMs: Long): Boolean {
+    override suspend fun startScoAndWait(timeoutMs: Long): Boolean {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -294,7 +306,7 @@ class ScoOrchestrator(
      * On older versions, uses the deprecated stopBluetoothSco().
      * Safe to call even if SCO was never started.
      */
-    fun stopScoQuietly() {
+    override fun stopScoQuietly() {
         try {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
