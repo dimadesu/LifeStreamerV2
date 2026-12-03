@@ -199,13 +199,20 @@ class ScoOrchestrator(
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Try modern API first, fallback to legacy if it fails
+            // Try modern API first, fallback to legacy using the remaining timeout budget
+            val startMs = System.currentTimeMillis()
             val modernResult = startScoModern(audioManager, timeoutMs)
             if (modernResult) {
                 true
             } else {
-                Log.i(TAG, "startScoAndWait: modern API failed, falling back to legacy")
-                startScoLegacy(audioManager, timeoutMs)
+                val remainingMs = (timeoutMs - (System.currentTimeMillis() - startMs)).coerceAtLeast(0L)
+                if (remainingMs <= 0L) {
+                    Log.i(TAG, "startScoAndWait: modern API failed and timeout budget exhausted")
+                    false
+                } else {
+                    Log.i(TAG, "startScoAndWait: modern API failed, falling back to legacy (${remainingMs}ms remaining)")
+                    startScoLegacy(audioManager, remainingMs)
+                }
             }
         } else {
             startScoLegacy(audioManager, timeoutMs)
