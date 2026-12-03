@@ -92,8 +92,8 @@ class BluetoothAudioManagerTest {
         ) { _, method, _ ->
             when (method.name) {
                 "getSourceFlow" -> sourceFlow
-                "getIsStreamingFlow" -> isStreamingFlow
-                "getIsCapturingFlow" -> isCapturingFlow
+                "isStreamingFlow", "getIsStreamingFlow" -> isStreamingFlow
+                "isCapturingFlow", "getIsCapturingFlow" -> isCapturingFlow
                 else -> null
             }
         } as IAudioInput
@@ -730,6 +730,64 @@ class BluetoothAudioManagerTest {
         assertTrue(passthroughJob.await())
         releaseJob.join()
         assertEquals(1, fakeSco.stopCalls.get())
+
+        scope.cancel()
+    }
+
+    @Test
+    fun releaseScoIfIdle_preservesScoForActiveMicSource_andReleasesForNonMicSource() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val fakeSco = FakeScoController().apply { scoActive = true }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = {},
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val dummyMicSource = Proxy.newProxyInstance(
+            IAudioSource::class.java.classLoader,
+            arrayOf(IAudioSource::class.java)
+        ) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "DummyMicSource"
+                else -> null
+            }
+        } as IAudioSource
+
+        val mediaProjectionAudioSource = Proxy.newProxyInstance(
+            IAudioSource::class.java.classLoader,
+            arrayOf(IAudioSource::class.java, IMediaProjectionSource::class.java)
+        ) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.firstOrNull()
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "DummyMediaProjectionAudioSource"
+                else -> null
+            }
+        } as IAudioSource
+
+        val harness = createFakeStreamer(initialSource = dummyMicSource, isStreaming = true, isCapturing = false)
+        BluetoothAudioConfig.setEnabled(true)
+
+        // Active mic-based stream (before BluetoothAudioSource is swapped in) -> must keep SCO
+        manager.releaseScoIfIdle(streamer = harness.streamer, isPassthroughRunning = false, isReconnecting = false)
+        assertTrue(fakeSco.scoActive)
+        assertEquals(0, fakeSco.stopCalls.get())
+
+        // Non-mic (MediaProjection) source streaming -> must release SCO while keeping BT policy enabled
+        harness.sourceFlow.value = mediaProjectionAudioSource
+        manager.releaseScoIfIdle(streamer = harness.streamer, isPassthroughRunning = false, isReconnecting = false)
+        assertFalse(fakeSco.scoActive)
+        assertEquals(1, fakeSco.stopCalls.get())
+        assertTrue(BluetoothAudioConfig.isEnabled())
 
         scope.cancel()
     }

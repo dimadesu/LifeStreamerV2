@@ -468,15 +468,16 @@ class BluetoothAudioManager internal constructor(
             return
         }
 
-        fun isStreamOrCaptureUsingBtNow(): Boolean {
+        fun isStreamOrCaptureUsingMicNow(): Boolean {
             val audioInput = (streamer as? IWithAudioSource)?.audioInput ?: return false
             val currentSource = audioInput.sourceFlow.value
-            return currentSource is BluetoothAudioSource &&
+            return currentSource != null &&
+                !isNonMicAudioSource(currentSource) &&
                 (audioInput.isStreamingFlow.value || audioInput.isCapturingFlow.value)
         }
 
-        if (isStreamOrCaptureUsingBtNow()) {
-            Log.d(TAG, "releaseScoIfIdle: keeping SCO active (streamOrCaptureUsingBt=true)")
+        if (isStreamOrCaptureUsingMicNow()) {
+            Log.d(TAG, "releaseScoIfIdle: keeping SCO active (streamOrCaptureUsingMic=true)")
             return
         }
 
@@ -487,7 +488,7 @@ class BluetoothAudioManager internal constructor(
 
         scoMutex.withLock {
             if (!BluetoothAudioConfig.isEnabled()) return@withLock
-            if (isStreamOrCaptureUsingBtNow()) {
+            if (isStreamOrCaptureUsingMicNow()) {
                 Log.d(TAG, "releaseScoIfIdle: stream/capture became active while waiting for scoMutex - keeping SCO")
                 return@withLock
             }

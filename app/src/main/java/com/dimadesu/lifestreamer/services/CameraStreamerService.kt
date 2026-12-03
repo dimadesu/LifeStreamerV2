@@ -46,6 +46,7 @@ import io.github.thibaultbee.streampack.core.interfaces.IWithVideoRotation
 import io.github.thibaultbee.streampack.core.streamers.orientation.IRotationProvider
 import io.github.thibaultbee.streampack.core.streamers.orientation.SensorRotationProvider
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -465,9 +466,9 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
             }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { (micActive, btActive, passthroughAndReconnecting) ->
-                    val (isPassthrough, isReconnecting) = passthroughAndReconnecting
-                    if (!com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) return@collect
+                .collectLatest { (micActive, btActive, passthroughAndReconnecting) ->
+                    val (isPassthrough, _) = passthroughAndReconnecting
+                    if (!com.dimadesu.lifestreamer.audio.BluetoothAudioConfig.isEnabled()) return@collectLatest
                     if (!btActive && !isPassthrough) {
                         if (micActive) {
                             // Mic-based streaming/capture became active (e.g. UI resumed) while BT policy is enabled
