@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.util.Log
 import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
+import com.dimadesu.lifestreamer.audio.MicrophoneAudioSource
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
 import com.dimadesu.lifestreamer.rtmp.audio.ExoPlayerAudioSource
 import com.dimadesu.lifestreamer.rtmp.audio.RtmpAudioBridge
@@ -75,8 +76,16 @@ class AudioDebugInfoReader(private val application: Application) {
             Log.w(TAG, "Failed to get active recording configurations: ${e.message}")
             emptyList()
         }
-        // The first active recording is assumed to be this app's session
-        val ourConfig = configs.firstOrNull()
+        val activeSessionId = when (audioSource) {
+            is BluetoothAudioSource -> audioSource.getAudioSessionId()
+            is MicrophoneAudioSource -> audioSource.getAudioSessionId()
+            else -> null
+        }
+        val ourConfig = if (activeSessionId != null) {
+            configs.firstOrNull { it.clientAudioSessionId == activeSessionId } ?: configs.firstOrNull()
+        } else {
+            configs.firstOrNull()
+        }
 
         val actualSystemSource = ourConfig?.let { config ->
             val clientName = audioSourceName(config.clientAudioSource)
@@ -96,8 +105,11 @@ class AudioDebugInfoReader(private val application: Application) {
         var actualFormat: Int? = null
         var hasActiveRecording = false
 
-        val routedDeviceInfo: AudioDeviceInfo? = (audioSource as? BluetoothAudioSource)?.getRoutedDevice()
-            ?: try { ourConfig?.audioDevice } catch (_: Throwable) { null }
+        val routedDeviceInfo: AudioDeviceInfo? = when (audioSource) {
+            is BluetoothAudioSource -> audioSource.getRoutedDevice()
+            is MicrophoneAudioSource -> audioSource.getRoutedDevice()
+            else -> null
+        } ?: try { ourConfig?.audioDevice } catch (_: Throwable) { null }
         val routedDeviceDisplay = routedDeviceInfo?.let { formatAudioDevice(it) }
 
         if (ourConfig != null) {

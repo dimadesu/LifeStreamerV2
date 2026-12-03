@@ -36,6 +36,7 @@ class BluetoothAudioManagerTest {
         var scoActive: Boolean = false
         var startResults: ArrayDeque<Boolean> = ArrayDeque()
         var startScoHook: (suspend (Long) -> Unit)? = null
+        var stopScoHook: (() -> Unit)? = null
 
         val startCalls = AtomicInteger(0)
         val stopCalls = AtomicInteger(0)
@@ -66,7 +67,12 @@ class BluetoothAudioManagerTest {
 
         override fun stopScoQuietly() {
             stopCalls.incrementAndGet()
-            scoActive = false
+            val hook = stopScoHook
+            if (hook != null) {
+                hook.invoke()
+            } else {
+                scoActive = false
+            }
         }
     }
 
@@ -79,7 +85,8 @@ class BluetoothAudioManagerTest {
     private fun createFakeStreamer(
         initialSource: IAudioSource? = null,
         isStreaming: Boolean = true,
-        isCapturing: Boolean = true
+        isCapturing: Boolean = true,
+        onSetAudioSource: ((IAudioSource.Factory) -> Unit)? = null
     ): FakeStreamerHarness {
         val sourceFlow = MutableStateFlow(initialSource)
         val isStreamingFlow = MutableStateFlow(isStreaming)
@@ -108,6 +115,7 @@ class BluetoothAudioManagerTest {
                     val factory = args?.firstOrNull() as? IAudioSource.Factory
                     if (factory != null) {
                         recordedFactories.add(factory)
+                        onSetAudioSource?.invoke(factory)
                     }
                     Unit
                 }
@@ -960,5 +968,148 @@ class BluetoothAudioManagerTest {
         assertFalse("Factory must force recreation even when source is BluetoothAudioSource", factory.isSourceEquals(btSource))
 
         scope.cancel()
+    }
+
+    @Test
+    fun applyPolicyDisable_waitsForAsyncScoTeardownBeforeFinalMicRecreation() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val events = mutableListOf<String>()
+        var clockMs = 0L
+        var stopInitiatedAtMs: Long? = null
+
+        val fakeSco = FakeScoController().apply {
+            scoActive = true
+            stopScoHook = {
+                events.add("stopScoQuietly")
+                if (stopInitiatedAtMs == null) {
+                    stopInitiatedAtMs = clockMs
+                }
+                // Simulate async platform SCO teardown taking 600ms (longer than old 300ms delay)
+            }
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms ->
+                clockMs += ms
+                val stopAt = stopInitiatedAtMs
+                if (stopAt != null && clockMs - stopAt >= 600L) {
+                    fakeSco.scoActive = false
+                }
+            },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = { mode ->
+                if (mode == AudioManager.MODE_NORMAL) {
+                    events.add("modeNormal")
+                }
+            },
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val scoStatesAtSetSource = mutableListOf<Boolean>()
+        val harness = createFakeStreamer(onSetAudioSource = {
+            events.add("setAudioSource")
+            scoStatesAtSetSource.add(fakeSco.scoActive)
+        })
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.applyPolicy(enabled = false, streamer = harness.streamer, isStreaming = true)
+        yield()
+
+        assertFalse(BluetoothAudioConfig.isEnabled())
+        assertFalse(fakeSco.scoActive)
+        assertEquals(2, harness.setAudioSourceFactories.size)
+        assertTrue(harness.setAudioSourceFactories.all { it is ConditionalAudioSourceFactory })
+        assertEquals(
+            "Step 1 runs while SCO active, Step 3 must wait until SCO is inactive",
+            listOf(true, false),
+            scoStatesAtSetSource
+        )
+        val modeIdx = events.indexOf("modeNormal")
+        val stopIdx = events.indexOf("stopScoQuietly")
+        assertTrue("MODE_NORMAL must be set before stopScoQuietly (events=$events)", modeIdx in 0 until stopIdx)
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun applyPolicyDisable_nudgesStopScoAgainWhenScoStaysActivePastHalfTimeout() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var clockMs = 0L
+
+        val fakeSco = FakeScoController().apply {
+            scoActive = true
+        }
+        fakeSco.stopScoHook = {
+            if (fakeSco.stopCalls.get() >= 2) {
+                fakeSco.scoActive = false
+            }
+        }
+
+        val manager = BluetoothAudioManager(
+            context = null,
+            scope = scope,
+            scoOrchestrator = fakeSco,
+            delayFn = { ms -> clockMs += ms },
+            nowMsFn = { clockMs },
+            isPhoneCallActiveFn = { false },
+            setAudioModeFn = {},
+            registerPlatformListeners = false,
+            dispatcher = Dispatchers.Unconfined
+        )
+
+        val scoStatesAtSetSource = mutableListOf<Boolean>()
+        val harness = createFakeStreamer(onSetAudioSource = {
+            scoStatesAtSetSource.add(fakeSco.scoActive)
+        })
+
+        BluetoothAudioConfig.setEnabled(true)
+        manager.applyPolicy(enabled = false, streamer = harness.streamer, isStreaming = true)
+        yield()
+
+        assertEquals("Expected initial stop + half-timeout nudge", 2, fakeSco.stopCalls.get())
+        assertFalse(fakeSco.scoActive)
+        assertEquals(listOf(true, false), scoStatesAtSetSource)
+        assertEquals(BluetoothAudioManager.ScoState.IDLE, manager.scoStateFlow.value)
+
+        scope.cancel()
+    }
+
+    @Test
+    fun selectPreferredNonBtInput_excludesBtAndPrioritizesUsbThenWiredThenBuiltIn() {
+        data class FakeInput(val id: String, val type: Int, val isSource: Boolean, val address: String? = null)
+
+        val btSco = FakeInput("bt-sco", AudioDeviceInfo.TYPE_BLUETOOTH_SCO, true)
+        val btLe = FakeInput("bt-le", AudioDeviceInfo.TYPE_BLE_HEADSET, true)
+        val btSinkOnly = FakeInput("usb-sink", AudioDeviceInfo.TYPE_USB_DEVICE, false)
+        val builtInTop = FakeInput("mic-top", AudioDeviceInfo.TYPE_BUILTIN_MIC, true, "top")
+        val builtInBottom = FakeInput("mic-bottom", AudioDeviceInfo.TYPE_BUILTIN_MIC, true, "bottom")
+        val wired = FakeInput("wired", AudioDeviceInfo.TYPE_WIRED_HEADSET, true)
+        val usb1 = FakeInput("usb-1", AudioDeviceInfo.TYPE_USB_DEVICE, true)
+        val usb2 = FakeInput("usb-2", AudioDeviceInfo.TYPE_USB_HEADSET, true)
+
+        fun pick(list: List<FakeInput>): FakeInput? = ScoOrchestrator.selectPreferredNonBtInput(
+            devices = list,
+            typeOf = { it.type },
+            isSourceOf = { it.isSource },
+            addressOf = { it.address }
+        )
+
+        // Only BT inputs -> returns null
+        assertEquals(null, pick(listOf(btSco, btLe, btSinkOnly)))
+
+        // Built-in mics + BT -> skips BT and prefers bottom mic
+        assertEquals(builtInBottom, pick(listOf(btSco, btLe, builtInTop, builtInBottom)))
+
+        // Wired + built-in + BT -> prefers wired
+        assertEquals(wired, pick(listOf(btLe, builtInBottom, wired)))
+
+        // USB + wired + built-in + BT -> prefers last connected USB source
+        assertEquals(usb2, pick(listOf(btSco, btLe, builtInBottom, wired, usb1, usb2, btSinkOnly)))
     }
 }
