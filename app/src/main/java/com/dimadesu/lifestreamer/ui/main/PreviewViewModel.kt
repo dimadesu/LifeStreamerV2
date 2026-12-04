@@ -488,9 +488,20 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         _toastMessageLiveData.value = null
     }
 
-    // RTMP status for UI display
+    // RTMP / USB source status for centered UI overlay
     private val _rtmpStatusLiveData: MutableLiveData<String?> = MutableLiveData()
     val rtmpStatusLiveData: LiveData<String?> = _rtmpStatusLiveData
+
+    private val _uvcStatusLiveData: MutableLiveData<String?> = MutableLiveData(null)
+    val uvcStatusLiveData: LiveData<String?> = _uvcStatusLiveData
+
+    val sourceStatusLiveData: LiveData<String?> = MediatorLiveData<String?>().apply {
+        fun update() {
+            value = _rtmpStatusLiveData.value ?: _uvcStatusLiveData.value
+        }
+        addSource(_rtmpStatusLiveData) { update() }
+        addSource(_uvcStatusLiveData) { update() }
+    }
     
     // Job to track RTMP retry loop - cancelled when switching back to camera
     private var rtmpRetryJob: kotlinx.coroutines.Job? = null
@@ -3770,6 +3781,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                     // Mark that user toggled RTMP ON with this index
                     _activeRtmpIndex.postValue(rtmpIndex)
                     _userToggledUvc.postValue(false)
+                    _uvcStatusLiveData.postValue(null)
                     _isScreenSource.postValue(false)
 
                     // Suppress passthrough observer updates during source switch
@@ -3975,6 +3987,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                         
                         // Mark that user toggled UVC OFF (back to camera)
                         _userToggledUvc.postValue(false)
+                        _uvcStatusLiveData.postValue(null)
                         _isScreenSource.postValue(false)
                         val oldHelper = uvcCameraHelper
                         uvcCameraHelper = null
@@ -4252,6 +4265,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                         
                         // Clear UVC toggle flag (user wants camera now)
                         _userToggledUvc.postValue(false)
+                        _uvcStatusLiveData.postValue(null)
                         
                         currentStreamer.setVideoSource(CameraSourceFactory(lastUsedCameraId ?: application.cameraManager.cameras.firstOrNull() ?: "0"))
                         
@@ -4327,6 +4341,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                     _isScreenSource.postValue(true)
                     _activeRtmpIndex.postValue(null)
                     _userToggledUvc.postValue(false)
+                    _uvcStatusLiveData.postValue(null)
                     
                     if (proj != null) {
                         switchToMediaProjectionVideoSource(currentStreamer, proj)
