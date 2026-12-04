@@ -25,6 +25,7 @@ Share ideas or report issues in Discord https://discord.gg/2UzEkU2AJW or create 
 - Switching video sources:
   - Reduce stuttering and frame freezes during transition.
   - Blur transition on video source switch.
+  - Allow switching to USB camera source without a device connected.
 - Force video sources to render at 60 fps and more. UI toggle is called "Render all video sources at the configured video encoder FPS".
 - Adds built-in RTMP / SRT server (MediaMTX).
 
