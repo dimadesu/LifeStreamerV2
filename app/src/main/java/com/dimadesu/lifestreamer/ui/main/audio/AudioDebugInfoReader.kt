@@ -2,10 +2,12 @@ package com.dimadesu.lifestreamer.ui.main.audio
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.util.Log
 import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
+import com.dimadesu.lifestreamer.audio.MicrophoneAudioSource
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
 import com.dimadesu.lifestreamer.rtmp.audio.ExoPlayerAudioSource
 import com.dimadesu.lifestreamer.rtmp.audio.RtmpAudioBridge
@@ -74,8 +76,16 @@ class AudioDebugInfoReader(private val application: Application) {
             Log.w(TAG, "Failed to get active recording configurations: ${e.message}")
             emptyList()
         }
-        // The first active recording is assumed to be this app's session
-        val ourConfig = configs.firstOrNull()
+        val activeSessionId = when (audioSource) {
+            is BluetoothAudioSource -> audioSource.getAudioSessionId()
+            is MicrophoneAudioSource -> audioSource.getAudioSessionId()
+            else -> null
+        }
+        val ourConfig = if (activeSessionId != null) {
+            configs.firstOrNull { it.clientAudioSessionId == activeSessionId } ?: configs.firstOrNull()
+        } else {
+            configs.firstOrNull()
+        }
 
         val actualSystemSource = ourConfig?.let { config ->
             val clientName = audioSourceName(config.clientAudioSource)
@@ -94,6 +104,13 @@ class AudioDebugInfoReader(private val application: Application) {
         var actualChannelMask: Int? = null
         var actualFormat: Int? = null
         var hasActiveRecording = false
+
+        val routedDeviceInfo: AudioDeviceInfo? = when (audioSource) {
+            is BluetoothAudioSource -> audioSource.getRoutedDevice()
+            is MicrophoneAudioSource -> audioSource.getRoutedDevice()
+            else -> null
+        } ?: try { ourConfig?.audioDevice } catch (_: Throwable) { null }
+        val routedDeviceDisplay = routedDeviceInfo?.let { formatAudioDevice(it) }
 
         if (ourConfig != null) {
             try {
@@ -116,7 +133,7 @@ class AudioDebugInfoReader(private val application: Application) {
                 Log.d(
                     TAG,
                     "Audio config from system: SR=$actualSampleRate, CH=$actualChannelMask, " +
-                        "FMT=$actualFormat, Effects: NS=$hasNS, AEC=$hasAEC, AGC=$hasAGC " +
+                        "FMT=$actualFormat, Routed=$routedDeviceDisplay, Effects: NS=$hasNS, AEC=$hasAEC, AGC=$hasAGC " +
                         "(from ${effectsToCheck.size} effects)"
                 )
             } catch (e: Exception) {
@@ -142,12 +159,30 @@ class AudioDebugInfoReader(private val application: Application) {
             noiseSuppression = hasNS,
             acousticEchoCanceler = hasAEC,
             automaticGainControl = hasAGC,
-            hasActiveRecording = hasActiveRecording
+            hasActiveRecording = hasActiveRecording,
+            routedDevice = routedDeviceDisplay
         )
     }
 
     companion object {
         private const val TAG = "AudioDebugInfoReader"
+
+        private fun formatAudioDevice(device: AudioDeviceInfo): String {
+            val typeLabel = when (device.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "BT SCO"
+                AudioDeviceInfo.TYPE_BLE_HEADSET -> "BT LE"
+                AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired"
+                AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in"
+                else -> "Type ${device.type}"
+            }
+            val name = try { device.productName?.toString()?.trim() } catch (_: Throwable) { null }
+            return if (!name.isNullOrEmpty() && !name.equals(typeLabel, ignoreCase = true)) {
+                "$name ($typeLabel)"
+            } else {
+                typeLabel
+            }
+        }
 
         /**
          * Converts a MediaRecorder.AudioSource constant to a readable name.

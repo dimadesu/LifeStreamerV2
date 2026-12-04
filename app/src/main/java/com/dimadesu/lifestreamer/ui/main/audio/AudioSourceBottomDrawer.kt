@@ -453,6 +453,12 @@ fun AudioSourceBottomDrawer(
                                 HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
 
                                 AudioStatRow(
+                                    label = "Routed Device",
+                                    value = debugInfo?.routedDevice ?: "N/A"
+                                )
+                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                                AudioStatRow(
                                     label = "Audio Source",
                                     value = debugInfo?.getActualSystemSourceDisplay() ?: "N/A"
                                 )
