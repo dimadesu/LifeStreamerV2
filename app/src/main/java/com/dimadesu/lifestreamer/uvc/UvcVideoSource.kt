@@ -87,9 +87,28 @@ class UvcVideoSource(
     @Volatile
     private var isReleased = false
 
-    // Track if camera is ready (opened)
+    // Track if camera is ready (opened); seed from CameraHelper in case it opened before source creation
     @Volatile
-    private var isCameraReady = false
+    private var isCameraReady = try {
+        cameraHelper.isCameraOpened
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun checkCameraReady(): Boolean {
+        if (!isCameraReady) {
+            val opened = try {
+                cameraHelper.isCameraOpened
+            } catch (_: Exception) {
+                false
+            }
+            if (opened) {
+                isCameraReady = true
+                updateCachedFormat()
+            }
+        }
+        return isCameraReady
+    }
 
     override val timebase = Timebase.UPTIME
 
@@ -235,7 +254,7 @@ class UvcVideoSource(
             try {
                 cancelPendingCleanup("setOutput")
                 cameraHelper.addSurface(surface, true)
-                if (isCameraReady && (_isPreviewingFlow.value || _isStreamingFlow.value)) {
+                if (checkCameraReady() && (_isPreviewingFlow.value || _isStreamingFlow.value)) {
                     try {
                         cameraHelper.startPreview()
                     } catch (_: Exception) {
@@ -265,7 +284,7 @@ class UvcVideoSource(
             try {
                 outputSurface?.let { surface ->
                     cameraHelper.addSurface(surface, false)
-                    if (isCameraReady) {
+                    if (checkCameraReady()) {
                         try {
                             cameraHelper.startPreview()
                         } catch (e: Exception) {
