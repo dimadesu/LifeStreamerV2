@@ -58,6 +58,10 @@ import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.ui.main.usecases.BuildStreamerUseCase
 import com.dimadesu.lifestreamer.rtmp.audio.MediaProjectionHelper
 import com.dimadesu.lifestreamer.rtmp.video.RTMPVideoSource
+import com.dimadesu.lifestreamer.uvc.IUvcCameraBackend
+import com.dimadesu.lifestreamer.uvc.RealUvcCameraBackend
+import com.dimadesu.lifestreamer.uvc.UvcDeviceRef
+import com.dimadesu.lifestreamer.uvc.UvcSourceCoordinator
 import com.dimadesu.lifestreamer.uvc.UvcVideoSource
 import io.github.thibaultbee.streampack.core.elements.sources.IMediaProjectionSource
 import io.github.thibaultbee.streampack.core.elements.sources.video.mediaprojection.MediaProjectionVideoSourceFactory
@@ -362,16 +366,77 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         )
 
     /**
-     * UVC Camera helper for USB camera access
+     * Coordinates USB (UVC) camera lifecycle, waiting-on-bitmap fallback, and reconnection.
      */
-    private var uvcCameraHelper: com.herohan.uvcapp.CameraHelper? = null
-    
-    /**
-     * Flag to prevent duplicate UVC reconnection attempts.
-     * Set when reconnection starts, cleared when complete or failed.
-     */
-    @Volatile
-    private var uvcReconnectionInProgress = false
+    private val uvcSourceCoordinator: UvcSourceCoordinator by lazy {
+        UvcSourceCoordinator(
+            backendFactory = { RealUvcCameraBackend(application) },
+            scope = viewModelScope,
+            ioDispatcher = Dispatchers.IO,
+            host = object : UvcSourceCoordinator.Host {
+                override fun isVideoSourceUvc(): Boolean =
+                    serviceStreamer?.videoInput?.sourceFlow?.value is UvcVideoSource
+
+                override fun isVideoSourceBitmap(): Boolean =
+                    serviceStreamer?.videoInput?.sourceFlow?.value is IBitmapSource
+
+                override suspend fun switchToUvcSource(backend: IUvcCameraBackend) {
+                    val currentStreamer = serviceStreamer ?: return
+                    val helper = backend.cameraHelper ?: return
+                    currentStreamer.setVideoSource(UvcVideoSource.Factory(helper))
+                    setAudioSourceBasedOnVideoSource()
+                    if (_isMonitorAudioOn.value == true) {
+                        applyMonitorAudioState()
+                    }
+                }
+
+                override suspend fun switchToBitmapFallback() {
+                    val currentStreamer = serviceStreamer ?: return
+                    switchToUvcBitmapFallback(currentStreamer, testBitmap)
+                    setAudioSourceBasedOnVideoSource()
+                    if (_isMonitorAudioOn.value == true) {
+                        applyMonitorAudioState()
+                    }
+                }
+
+                override fun startBlurTransition() {
+                    val currentStreamer = serviceStreamer ?: return
+                    try {
+                        val fps = videoConfigLiveData.value?.fps ?: 30
+                        @OptIn(io.github.thibaultbee.streampack.core.utils.InternalStreamPackApi::class)
+                        (currentStreamer.videoInput.processor as? io.github.thibaultbee.streampack.core.elements.processing.video.ISurfaceProcessorInternal)
+                            ?.startTransition(fps)
+                    } catch (_: Throwable) {}
+                }
+
+                override fun onUvcCameraReady(backend: IUvcCameraBackend) {
+                    val videoSource = serviceStreamer?.videoInput?.sourceFlow?.value
+                    if (videoSource is UvcVideoSource) {
+                        videoSource.onCameraReady()
+                    } else {
+                        Log.d(TAG, "Video source is not UvcVideoSource, calling startPreview directly")
+                        backend.startPreview()
+                    }
+                }
+
+                override fun getSavedVideoConfig(device: UvcDeviceRef): com.serenegiant.usb.Size? {
+                    return device.usbDevice?.let { getSavedUvcVideoConfig(it) }
+                }
+
+                override fun postUvcStatus(message: String?) {
+                    _uvcStatusLiveData.postValue(message)
+                }
+
+                override fun postToast(message: String) {
+                    _toastMessageLiveData.postValue(message)
+                }
+
+                override fun postError(message: String) {
+                    _streamerErrorLiveData.postValue(message)
+                }
+            }
+        )
+    }
 
     /**
      * User intent flags - track what the user toggled ON (not what fallback is active)
@@ -395,7 +460,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         get() {
             val permissions = mutableListOf<String>()
             val currentStreamer = serviceStreamer
-            if (currentStreamer?.videoInput?.sourceFlow is ICameraSource) {
+            if (currentStreamer?.videoInput?.sourceFlow?.value is ICameraSource || _userToggledUvc.value == true) {
                 permissions.add(Manifest.permission.CAMERA)
             }
             if (currentStreamer?.audioInput?.sourceFlow?.value is IAudioRecordSource) {
@@ -3781,7 +3846,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                     // Mark that user toggled RTMP ON with this index
                     _activeRtmpIndex.postValue(rtmpIndex)
                     _userToggledUvc.postValue(false)
-                    _uvcStatusLiveData.postValue(null)
+                    uvcSourceCoordinator.disableAndReleaseAsync()
                     _isScreenSource.postValue(false)
 
                     // Suppress passthrough observer updates during source switch
@@ -3977,309 +4042,77 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
             return
         }
 
-        val videoSource = currentStreamer.videoInput.sourceFlow.value
-
         viewModelScope.launch {
-            try {
-                when {
-                    videoSource is UvcVideoSource || (_userToggledUvc.value == true && videoSource is IBitmapSource) -> {
+            videoSourceMutex.withLock {
+                try {
+                    if (_userToggledUvc.value == true) {
                         Log.i(TAG, "Switching from UVC (or UVC bitmap fallback) to Camera source")
-                        
-                        // Mark that user toggled UVC OFF (back to camera)
-                        _userToggledUvc.postValue(false)
-                        _uvcStatusLiveData.postValue(null)
-                        _isScreenSource.postValue(false)
-                        val oldHelper = uvcCameraHelper
-                        uvcCameraHelper = null
-                        
-                        // Switch back to camera first so setVideoSource captures the outgoing UVC
+
+                        // Update toggle flag synchronously on Main so callbacks and audio routing see it immediately
+                        _userToggledUvc.value = false
+                        _isScreenSource.value = false
+
+                        // Disable coordinator before switching away, keeping backend until video source detaches
+                        val oldBackend = uvcSourceCoordinator.disable()
+
+                        // Switch back to camera first so setVideoSource captures the outgoing UVC/bitmap
                         // frame into the blur transition FBO and detaches UvcVideoSource's surface
                         // before CameraHelper is closed.
-                        currentStreamer.setVideoSource(CameraSourceFactory(lastUsedCameraId ?: application.cameraManager.cameras.firstOrNull() ?: "0"))
-                        
-                        // Close and release CameraHelper off the main/camera thread so closeCamera()
+                        val cameraId = lastUsedCameraId ?: application.cameraManager.cameras.firstOrNull() ?: "0"
+                        currentStreamer.setVideoSource(CameraSourceFactory(cameraId))
+                        setAudioSourceBasedOnVideoSource()
+
+                        // Close and release UVC backend off the main/camera thread so closeCamera()
                         // does not stall the switch or race with UvcVideoSource.release().
-                        oldHelper?.let { helper ->
+                        oldBackend?.let { backend ->
                             viewModelScope.launch(Dispatchers.IO) {
                                 try {
-                                    helper.closeCamera()
-                                    helper.release()
-                                    Log.d(TAG, "Released CameraHelper after user toggled UVC OFF")
+                                    backend.closeCamera()
+                                    backend.release()
+                                    Log.d(TAG, "Released UVC backend after user toggled UVC OFF")
                                 } catch (e: Exception) {
-                                    Log.w(TAG, "Error releasing CameraHelper: ${e.message}")
+                                    Log.w(TAG, "Error releasing UVC backend: ${e.message}")
                                 }
                             }
                         }
-                        
-                        // Reapply audio monitoring if toggle is ON
+
                         if (_isMonitorAudioOn.value == true) {
                             applyMonitorAudioState()
                         }
-                        
+
                         Log.i(TAG, "Switched to camera source")
-                    }
-                    videoSource is ICameraSource || videoSource is IBitmapSource -> {
-                        Log.i(TAG, "Switching from ${videoSource.javaClass.simpleName} to UVC source")
-                        
-                        // Remember current camera
+                    } else {
+                        if (ActivityCompat.checkSelfPermission(
+                                application,
+                                Manifest.permission.CAMERA
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            Log.w(TAG, "Camera permission required to use USB camera source")
+                            _streamerErrorLiveData.postValue("Camera permission is required for USB camera")
+                            return@withLock
+                        }
+
+                        val videoSource = currentStreamer.videoInput.sourceFlow.value
+                        Log.i(TAG, "Switching from ${videoSource?.javaClass?.simpleName} to UVC source")
+
                         if (videoSource is ICameraSource) {
                             lastUsedCameraId = videoSource.cameraId
                             Log.d(TAG, "Saved camera ID: $lastUsedCameraId")
                         }
-                        
-                        // Release any existing CameraHelper before creating a new one
-                        uvcCameraHelper?.let { oldHelper ->
-                            try {
-                                oldHelper.closeCamera()
-                                oldHelper.release()
-                                Log.d(TAG, "Released old CameraHelper before creating new one")
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Error releasing old CameraHelper: ${e.message}")
-                            }
-                        }
-                        uvcCameraHelper = null
-                        
-                        // Track whether we've already done the source switch synchronously
-                        // (when permission is already granted). This prevents double-switch
-                        // when onDeviceOpen is called. Use AtomicBoolean for thread-safe visibility.
-                        val sourceSwitchedSynchronously = java.util.concurrent.atomic.AtomicBoolean(false)
-                        
-                        // Always create a fresh CameraHelper instance
-                        uvcCameraHelper = com.herohan.uvcapp.CameraHelper().apply {
-                            setStateCallback(object : com.herohan.uvcapp.ICameraHelper.StateCallback {
-                                override fun onAttach(device: android.hardware.usb.UsbDevice) {
-                                    Log.d(TAG, "UVC camera attached: ${device.deviceName}")
-                                    
-                                    // Check if we should auto-reconnect to UVC after a disconnect
-                                    val isUvcToggleOn = _userToggledUvc.value ?: false
-                                    val currentVideoSource = currentStreamer.videoInput.sourceFlow.value
-                                    val isOnBitmapFallback = currentVideoSource is IBitmapSource
-                                    
-                                    if (isUvcToggleOn && isOnBitmapFallback && !uvcReconnectionInProgress) {
-                                        Log.i(TAG, "UVC camera re-attached while on bitmap fallback - auto-reconnecting")
-                                        uvcReconnectionInProgress = true
-                                        // Start blur transition immediately on the bitmap fallback frame
-                                        // while USB device opens and negotiates format
-                                        try {
-                                            val fps = videoConfigLiveData.value?.fps ?: 30
-                                            @OptIn(io.github.thibaultbee.streampack.core.utils.InternalStreamPackApi::class)
-                                            (currentStreamer.videoInput.processor as? io.github.thibaultbee.streampack.core.elements.processing.video.ISurfaceProcessorInternal)
-                                                ?.startTransition(fps)
-                                        } catch (_: Throwable) {}
-                                        // Select device to trigger onDeviceOpen -> onCameraOpen flow
-                                        // This will switch back to UVC source automatically
-                                        selectDevice(device)
-                                    } else if (uvcReconnectionInProgress) {
-                                        Log.d(TAG, "UVC reconnection already in progress, ignoring duplicate attach")
-                                    }
-                                }
-                                
-                                override fun onDeviceOpen(device: android.hardware.usb.UsbDevice, isFirstOpen: Boolean) {
-                                    val alreadySwitched = sourceSwitchedSynchronously.get()
-                                    Log.d(TAG, "UVC device opened (isFirstOpen=$isFirstOpen, alreadySwitched=$alreadySwitched, reconnecting=$uvcReconnectionInProgress)")
-                                    
-                                    // Check if we're reconnecting after a disconnect (on bitmap fallback)
-                                    val currentVideoSource = currentStreamer.videoInput.sourceFlow.value
-                                    val isOnBitmapFallback = currentVideoSource is IBitmapSource
-                                    val isUvcToggleOn = _userToggledUvc.value ?: false
-                                    
-                                    // Handle reconnection: if we're on bitmap fallback, UVC toggle is still ON,
-                                    // and reconnection is in progress (to prevent duplicate switches)
-                                    if (isOnBitmapFallback && isUvcToggleOn && uvcReconnectionInProgress) {
-                                        Log.i(TAG, "UVC device reopened while on bitmap fallback - switching back to UVC source")
-                                        viewModelScope.launch {
-                                            try {
-                                                // Switch back to UVC source
-                                                currentStreamer.setVideoSource(UvcVideoSource.Factory(this@apply))
-                                                
-                                                // Reapply audio monitoring if toggle is ON
-                                                if (_isMonitorAudioOn.value == true) {
-                                                    applyMonitorAudioState()
-                                                }
-                                                
-                                                Log.i(TAG, "Switched back to UVC source after reconnection")
-                                            } catch (e: Exception) {
-                                                Log.e(TAG, "Error switching back to UVC after reconnection: ${e.message}", e)
-                                                _streamerErrorLiveData.postValue("Failed to reconnect UVC: ${e.message}")
-                                            } finally {
-                                                uvcReconnectionInProgress = false
-                                            }
-                                        }
-                                    }
-                                    // If this is first open after permission grant AND we haven't already switched
-                                    // synchronously (i.e., permission was just granted via dialog), switch video source now.
-                                    // Skip if reconnection is in progress (will be handled above)
-                                    else if (isFirstOpen && !alreadySwitched && !uvcReconnectionInProgress) {
-                                        Log.i(TAG, "First open after permission grant - switching to UVC source")
-                                        viewModelScope.launch {
-                                            try {
-                                                // Mark that user toggled UVC ON
-                                                _userToggledUvc.postValue(true)
-                                                _isScreenSource.postValue(false)
-                                                _activeRtmpIndex.postValue(null)
-                                                
-                                                // Switch to UVC source (audio source unchanged - Android handles USB audio routing)
-                                                currentStreamer.setVideoSource(UvcVideoSource.Factory(this@apply))
-                                                
-                                                // Reapply audio monitoring if toggle is ON
-                                                if (_isMonitorAudioOn.value == true) {
-                                                    applyMonitorAudioState()
-                                                }
-                                                
-                                                Log.i(TAG, "Switched to UVC source after permission grant")
-                                            } catch (e: Exception) {
-                                                Log.e(TAG, "Error switching to UVC after permission: ${e.message}", e)
-                                                _streamerErrorLiveData.postValue("Failed to switch to UVC: ${e.message}")
-                                            }
-                                        }
-                                    } else if (isFirstOpen) {
-                                        Log.d(TAG, "Skipping source switch in onDeviceOpen - already switched synchronously")
-                                    }
-                                    
-                                    // Open the camera after device is opened - use saved video config if available
-                                    // (includes format type, resolution, and frame rate)
-                                    val savedVideoConfig = getSavedUvcVideoConfig(device)
-                                    openCamera(savedVideoConfig)
-                                }
-                                
-                                override fun onCameraOpen(device: android.hardware.usb.UsbDevice) {
-                                    Log.i(TAG, "UVC camera opened and ready")
-                                    // Camera is now ready - notify the UvcVideoSource so it can
-                                    // re-add surfaces and start preview properly
-                                    val videoSource = currentStreamer.videoInput.sourceFlow.value
-                                    if (videoSource is UvcVideoSource) {
-                                        videoSource.onCameraReady()
-                                    } else {
-                                        // Fallback: just call startPreview on CameraHelper directly
-                                        Log.d(TAG, "Video source is not UvcVideoSource, calling startPreview directly")
-                                        startPreview()
-                                    }
-                                }
-                                
-                                override fun onCameraClose(device: android.hardware.usb.UsbDevice) {
-                                    Log.d(TAG, "UVC camera closed")
-                                }
-                                
-                                override fun onDeviceClose(device: android.hardware.usb.UsbDevice) {
-                                    Log.d(TAG, "UVC device closed")
-                                }
-                                
-                                override fun onDetach(device: android.hardware.usb.UsbDevice) {
-                                    Log.w(TAG, "UVC camera detached - device=${device.deviceName}")
-                                    
-                                    // Clear reconnection flag since device is detached
-                                    uvcReconnectionInProgress = false
-                                    
-                                    // Only switch to fallback if UVC source is actually active
-                                    // If UVC toggle is OFF, this detach might be from UvcTestActivity or other code
-                                    val isUvcActive = _userToggledUvc.value ?: false
-                                    if (!isUvcActive) {
-                                        Log.d(TAG, "UVC toggle is OFF, ignoring detach event")
-                                        return
-                                    }
-                                    
-                                    Log.w(TAG, "UVC toggle is ON - switching to fallback (toggle stays ON)")
-                                    viewModelScope.launch {
-                                        try {
-                                            // Use UVC-specific fallback that keeps microphone audio
-                                            // (not MediaProjection which is for RTMP player audio)
-                                            switchToUvcBitmapFallback(
-                                                currentStreamer,
-                                                testBitmap
-                                            )
-                                            // Keep UVC toggle ON - user can plug cable back in
-                                            // and toggle will reconnect automatically
-                                        } catch (e: Exception) {
-                                            Log.e(TAG, "Error switching to fallback: ${e.message}", e)
-                                        }
-                                    }
-                                }
-                                
-                                override fun onCancel(device: android.hardware.usb.UsbDevice) {
-                                    Log.d(TAG, "UVC camera permission cancelled")
-                                    // Clear reconnection flag since permission was cancelled
-                                    uvcReconnectionInProgress = false
-                                    _toastMessageLiveData.postValue("USB permission denied")
-                                }
-                            })
-                        }
-                        
-                        // Get available UVC devices
-                        val helper = uvcCameraHelper
-                        if (helper == null) {
-                            _streamerErrorLiveData.postValue("Failed to initialize UVC camera helper")
-                            Log.e(TAG, "Failed to initialize camera helper")
-                            return@launch
-                        }
-                        
-                        val deviceList = helper.deviceList
-                        if (deviceList.isNullOrEmpty()) {
-                            _streamerErrorLiveData.postValue("No USB camera connected")
-                            Log.w(TAG, "No UVC devices found")
-                            return@launch
-                        }
-                        
-                        // Select the first available device
-                        val device = deviceList[0]
-                        Log.i(TAG, "Selecting UVC device: ${device.deviceName}")
-                        
-                        // Check if we have permission for this USB device
-                        val usbManager = application.getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
-                        if (!usbManager.hasPermission(device)) {
-                            Log.d(TAG, "No USB permission yet - requesting permission")
-                            _toastMessageLiveData.postValue("USB permission required")
-                            // Request permission - onDeviceOpen will be called automatically after grant
-                            helper.selectDevice(device) // This will trigger permission dialog
-                            // The source switch will happen in onDeviceOpen callback when isFirstOpen=true
-                            return@launch
-                        }
-                        
-                        // We have permission - proceed with source switch
-                        Log.d(TAG, "USB permission already granted - switching source now")
-                        
-                        // Mark that we're doing the source switch synchronously (not in onDeviceOpen)
-                        sourceSwitchedSynchronously.set(true)
-                        
-                        // Mark that user toggled UVC ON (only after confirming device is available AND we have permission)
-                        _userToggledUvc.postValue(true)
-                        _isScreenSource.postValue(false)
-                        _activeRtmpIndex.postValue(null)
-                        
-                        // Switch to UVC source first
-                        currentStreamer.setVideoSource(UvcVideoSource.Factory(helper))
-                        
-                        // Reapply audio monitoring if toggle is ON
-                        if (_isMonitorAudioOn.value == true) {
-                            applyMonitorAudioState()
-                        }
-                        
-                        // Then select the device (this will trigger onDeviceOpen -> onCameraOpen)
-                        helper.selectDevice(device)
-                        
-                        Log.i(TAG, "Switched to UVC source with BT-aware audio")
+
+                        // Set intent flags synchronously on Main before enabling coordinator so
+                        // setAudioSourceBasedOnVideoSource() and UI reflect UVC mode immediately.
+                        _userToggledUvc.value = true
+                        _isScreenSource.value = false
+                        _activeRtmpIndex.value = null
+
+                        uvcSourceCoordinator.enable()
+                        Log.i(TAG, "Enabled UVC source mode (active=${uvcSourceCoordinator.isActive})")
                     }
-                    else -> {
-                        // We're on bitmap or other source (likely bitmap fallback from disconnected UVC)
-                        // Switch back to camera instead of trying to reconnect UVC
-                        Log.i(TAG, "Switching from ${videoSource?.javaClass?.simpleName} to Camera source")
-                        
-                        // Clear UVC toggle flag (user wants camera now)
-                        _userToggledUvc.postValue(false)
-                        _uvcStatusLiveData.postValue(null)
-                        
-                        currentStreamer.setVideoSource(CameraSourceFactory(lastUsedCameraId ?: application.cameraManager.cameras.firstOrNull() ?: "0"))
-                        
-                        // Reapply audio monitoring if toggle is ON
-                        if (_isMonitorAudioOn.value == true) {
-                            applyMonitorAudioState()
-                        }
-                        
-                        Log.i(TAG, "Switched to camera source")
-                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error toggling UVC source: ${e.message}", e)
+                    _streamerErrorLiveData.postValue("Failed to toggle UVC source: ${e.message}")
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error toggling UVC source: ${e.message}", e)
-                _streamerErrorLiveData.postValue("Failed to toggle UVC source: ${e.message}")
             }
         }
     }
@@ -4341,7 +4174,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                     _isScreenSource.postValue(true)
                     _activeRtmpIndex.postValue(null)
                     _userToggledUvc.postValue(false)
-                    _uvcStatusLiveData.postValue(null)
+                    uvcSourceCoordinator.disableAndReleaseAsync()
                     
                     if (proj != null) {
                         switchToMediaProjectionVideoSource(currentStreamer, proj)
@@ -5031,17 +4864,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         currentRtmpPlayer = null
         
         // Clean up UVC camera helper
-        uvcCameraHelper?.let { helper ->
-            try {
-                helper.stopPreview()
-                helper.closeCamera()
-                helper.release()
-                Log.i(TAG, "Released UVC camera helper in onCleared()")
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to release UVC camera helper: ${e.message}")
-            }
-        }
-        uvcCameraHelper = null
+        uvcSourceCoordinator.releaseBlocking()
         
         // try {
         //     streamer.releaseBlocking()
