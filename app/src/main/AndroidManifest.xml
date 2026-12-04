@@ -63,16 +63,8 @@
         <!-- UVC Camera Test Activity -->
         <activity
             android:name=".uvc.UvcTestActivity"
-            android:exported="true"
-            android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/device_filter" />
-        </activity>
+            android:exported="false"
+            android:launchMode="singleTask" />
 
         <!-- Camera streaming service for background streaming capability -->
         <service
