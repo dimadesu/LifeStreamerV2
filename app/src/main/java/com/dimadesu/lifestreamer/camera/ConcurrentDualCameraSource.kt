@@ -84,9 +84,17 @@ class ConcurrentDualCameraSource internal constructor(
 
     override fun isSecondaryInput(inputSurface: Surface) = inputSurface == secondarySurface
 
-    override fun getTargetRect(inputSurface: Surface): RectF? {
+    override fun getTargetRect(
+        inputSurface: Surface,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ): RectF? {
         val hasSecondary = secondarySurface != null && _secondaryCameraErrorFlow.value == null
-        val rects = compositionMode.getNormalizedRects(if (hasSecondary) 2 else 1)
+        val rects = compositionMode.getNormalizedRects(
+            inputCount = if (hasSecondary) 2 else 1,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight
+        )
         return when (inputSurface) {
             primarySurface -> rects.getOrNull(0)
             secondarySurface -> rects.getOrNull(1)
