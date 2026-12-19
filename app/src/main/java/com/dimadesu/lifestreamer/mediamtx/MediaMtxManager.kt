@@ -1,5 +1,6 @@
 package com.dimadesu.lifestreamer.mediamtx
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Manages the embedded MediaMTX server (RTMP + SRT) lifecycle, wake/Wi-Fi locks,
  * and network interface IP discovery for displaying copyable server URLs in the UI.
  */
+@SuppressLint("StaticFieldLeak")
 object MediaMtxManager {
 
     private const val TAG = "MediaMtxManager"
@@ -415,6 +417,7 @@ object MediaMtxManager {
         }
     }
 
+    @SuppressLint("WakelockTimeout")
     private fun acquireWakeLocksLocked(appContext: Context) {
         try {
             val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
