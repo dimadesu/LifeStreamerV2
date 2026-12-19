@@ -39,7 +39,6 @@ import com.dimadesu.lifestreamer.ApplicationConstants
 import com.dimadesu.lifestreamer.ui.main.audio.AudioDrawerController
 import com.dimadesu.lifestreamer.ui.main.endpoint.EndpointDrawerController
 import com.dimadesu.lifestreamer.ui.main.video.VideoDrawerController
-import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.app.ActivityCompat
 import androidx.databinding.Bindable
@@ -139,11 +138,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import androidx.core.content.ContextCompat
 
-@RequiresApi(Build.VERSION_CODES.O)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-
-
 class PreviewViewModel(private val application: Application) : ObservableViewModel() {
     private val storageRepository = DataStoreRepository(application, application.dataStore)
     private val localRecordingConfigStateFlow = storageRepository.localRecordingConfigFlow.stateIn(
@@ -1401,14 +1398,13 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
      * Bind to the CameraStreamerService for background streaming.
      * This handles both starting a new service and reconnecting to an existing one.
      */
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun bindToStreamerService() {
         Log.i(TAG, "Binding to CameraStreamerService...")
 
         // Start the service explicitly so it runs independently of binding
         // If service is already running, this will just reconnect to it
         val serviceIntent = Intent(application, CameraStreamerService::class.java)
-        application.startForegroundService(serviceIntent)
+        ContextCompat.startForegroundService(application, serviceIntent)
         Log.i(TAG, "Started/reconnected to CameraStreamerService as independent foreground service")
 
         // Create custom service connection to get both streamer and service
