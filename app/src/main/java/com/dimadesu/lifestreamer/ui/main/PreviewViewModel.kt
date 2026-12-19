@@ -3057,6 +3057,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
      * stop capture first and restart it after.
      */
     private suspend fun applyAudioConfigSafely(streamer: io.github.thibaultbee.streampack.core.streamers.single.SingleStreamer, config: io.github.thibaultbee.streampack.core.elements.encoders.AudioCodecConfig) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         val wasMonitoring = vuMeterEffect != null
         if (wasMonitoring) disableAudioLevelMonitoring()
         streamer.setAudioConfig(config)
@@ -3810,7 +3818,6 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         dualCameraController.setCompositionMode(serviceStreamer, mode)
     }
 
-    @RequiresPermission(Manifest.permission.CAMERA)
     fun toggleVideoSource(mediaProjectionLauncher: androidx.activity.result.ActivityResultLauncher<Intent>? = null, rtmpIndex: Int = 1) {
         val currentStreamer = serviceStreamer
         if (currentStreamer == null) {
@@ -3884,6 +3891,15 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                 // If this exact RTMP index is active, switch back to camera
                 else -> {
                     Log.i(TAG, "Switching from RTMP $rtmpIndex back to Camera source (streaming: $isCurrentlyStreaming)")
+                    if (ContextCompat.checkSelfPermission(
+                            application,
+                            Manifest.permission.CAMERA
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        logMissingPermission(Manifest.permission.CAMERA)
+                        _streamerErrorLiveData.postValue("Camera permission is required")
+                        return@launch
+                    }
 
                     // Mark that user toggled RTMP OFF (back to camera)
                     _activeRtmpIndex.postValue(null)
@@ -4484,6 +4500,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val isTorchOn = MutableLiveData(false)
 
     fun setTorch(enabled: Boolean) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         cameraSettings?.let { settings ->
             viewModelScope.launch {
                 try {
@@ -4508,6 +4532,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val currentWhiteBalanceMode = MutableLiveData<Int>(CaptureResult.CONTROL_AWB_MODE_AUTO)
 
     fun setWhiteBalanceMode(mode: Int) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         cameraSettings?.let { settings ->
             viewModelScope.launch {
                 try {
@@ -4524,6 +4556,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     }
 
     fun toggleAutoWhiteBalanceMode() {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         cameraSettings?.let { settings ->
             viewModelScope.launch {
                 try {
@@ -4553,6 +4593,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val exposureCompensation: StateFlow<Float> = _exposureCompensation.asStateFlow()
 
     fun setExposureCompensation(value: Float) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         _exposureCompensation.value = value
         applyCameraSetting("exposure compensation") { settings ->
             val step = settings.exposure.availableCompensationStep.toFloat()
@@ -4567,6 +4615,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val zoomRatio: StateFlow<Float> = _zoomRatio.asStateFlow()
 
     fun setZoomRatio(value: Float) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         _zoomRatio.value = value
         applyCameraSetting("zoom") { settings -> settings.zoom.setZoomRatio(value) }
     }
@@ -4594,6 +4650,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val currentAutoFocusMode = MutableLiveData<Int>(CaptureResult.CONTROL_AF_MODE_AUTO)
 
     fun setAutoFocusMode(mode: Int) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         cameraSettings?.let { settings ->
             viewModelScope.launch {
                 try {
@@ -4615,6 +4679,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     }
 
     fun toggleAutoFocusMode() {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         cameraSettings?.let {
             viewModelScope.launch {
                 try {
@@ -4647,6 +4719,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     val lensDistance: StateFlow<Float> = _lensDistance.asStateFlow()
 
     fun setLensDistance(value: Float) {
+        if (ContextCompat.checkSelfPermission(
+                application,
+                Manifest.permission.CAMERA
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            logMissingPermission(Manifest.permission.CAMERA)
+            return
+        }
         _lensDistance.value = value
         applyCameraSetting("lens distance") { settings -> settings.focus.setLensDistance(value) }
     }
@@ -4938,6 +5018,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
             Log.w(TAG, "Failed to parse saved video format: ${e.message}")
             null
         }
+    }
+
+    private fun logMissingPermission(permission: String) {
+        Log.w(
+            TAG,
+            "Permission-sensitive operation skipped: " +
+                "${permission.substringAfterLast('.')} is not granted"
+        )
     }
 
     companion object {
