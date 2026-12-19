@@ -1,9 +1,11 @@
 package com.dimadesu.lifestreamer.services
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +27,7 @@ import android.view.Surface
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.dimadesu.lifestreamer.services.utils.NotificationUtils
 import com.dimadesu.lifestreamer.ui.main.MainActivity
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
@@ -457,7 +460,17 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         serviceScope.launch {
             storageRepository.isInternalServerEnabledFlow.collect { enabled ->
                 if (enabled) {
-                    MediaMtxManager.start(this@CameraStreamerService)
+                    val hasLocalNetworkPermission =
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+                            ContextCompat.checkSelfPermission(
+                                this@CameraStreamerService,
+                                Manifest.permission.ACCESS_LOCAL_NETWORK
+                            ) == PackageManager.PERMISSION_GRANTED
+                    if (hasLocalNetworkPermission) {
+                        MediaMtxManager.start(this@CameraStreamerService)
+                    } else {
+                        Log.w(TAG, "Built-in server not started: local network permission is missing")
+                    }
                 } else {
                     MediaMtxManager.stop()
                 }

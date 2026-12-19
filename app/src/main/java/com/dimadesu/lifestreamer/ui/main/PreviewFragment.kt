@@ -745,7 +745,9 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
         when (currentStatus) {
             StreamStatus.NOT_STREAMING, StreamStatus.ERROR -> {
                 Log.d(TAG, "Starting stream...")
-                startStreamIfPermissions(previewViewModel.requiredPermissions)
+                lifecycleScope.launch {
+                    startStreamIfPermissions(previewViewModel.requiredPermissions())
+                }
             }
             StreamStatus.STARTING, StreamStatus.CONNECTING, StreamStatus.STREAMING -> {
                 Log.d(TAG, "Stopping stream...")
@@ -843,6 +845,12 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
     private val requestLiveStreamPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            permissions[Manifest.permission.ACCESS_LOCAL_NETWORK] == true
+        ) {
+            previewViewModel.restartInternalServerIfEnabled()
+        }
         val missingPermissions = permissions.toList().filter {
             !it.second
         }.map { it.first }

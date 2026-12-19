@@ -1,10 +1,15 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -79,6 +84,7 @@ import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -112,6 +118,12 @@ fun RtmpSettingsBottomDrawer(
     val internalServerUrls by MediaMtxManager.serverUrls.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.setInternalServerEnabled(true)
+    }
     LaunchedEffect(isOpen, internalServerEnabled, internalServerRunning, lifecycleOwner) {
         if (isOpen && internalServerEnabled && internalServerRunning) {
             // Periodically rescan active interfaces while the URL list is visible so
@@ -144,7 +156,20 @@ fun RtmpSettingsBottomDrawer(
         internalServerRunning = internalServerRunning,
         internalServerError = internalServerError,
         internalServerUrls = internalServerUrls,
-        onSetInternalServerEnabled = { viewModel.setInternalServerEnabled(it) },
+        onSetInternalServerEnabled = { enabled ->
+            if (
+                enabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_LOCAL_NETWORK
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            } else {
+                viewModel.setInternalServerEnabled(enabled)
+            }
+        },
         onClose = { viewModel.setRtmpSettingsDrawerOpen(false) },
         modifier = modifier
     )

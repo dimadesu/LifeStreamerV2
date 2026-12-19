@@ -69,6 +69,7 @@ import com.dimadesu.lifestreamer.utils.dataStore
 import com.dimadesu.lifestreamer.utils.isEmpty
 import com.dimadesu.lifestreamer.utils.setNextCameraId
 import com.dimadesu.lifestreamer.utils.switchBackToFront
+import com.dimadesu.lifestreamer.utils.NetworkUtils
 import com.dimadesu.lifestreamer.utils.ReconnectTimer
 import com.dimadesu.lifestreamer.utils.StreamConfigurationHelper
 import io.github.thibaultbee.streampack.core.elements.sources.video.camera.extensions.cameras
@@ -139,6 +140,7 @@ import kotlinx.coroutines.withContext
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PreviewViewModel(private val application: Application) : ObservableViewModel() {
@@ -453,22 +455,45 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
             return (videoSource as? ICameraSource)?.settings
         }
 
-    val requiredPermissions: List<String>
-        get() {
-            val permissions = mutableListOf<String>()
-            val currentStreamer = serviceStreamer
-            if (currentStreamer?.videoInput?.sourceFlow?.value is ICameraSource || _userToggledUvc.value == true) {
-                permissions.add(Manifest.permission.CAMERA)
-            }
-            if (currentStreamer?.audioInput?.sourceFlow?.value is IAudioRecordSource) {
-                permissions.add(Manifest.permission.RECORD_AUDIO)
-            }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && localRecordingConfigStateFlow.value != null) {
-                permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-
-            return permissions
+    suspend fun requiredPermissions(): List<String> {
+        val permissions = mutableListOf<String>()
+        val currentStreamer = serviceStreamer
+        if (currentStreamer?.videoInput?.sourceFlow?.value is ICameraSource || _userToggledUvc.value == true) {
+            permissions.add(Manifest.permission.CAMERA)
         }
+        if (currentStreamer?.audioInput?.sourceFlow?.value is IAudioRecordSource) {
+            permissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && localRecordingConfigStateFlow.value != null) {
+            permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            val endpoint = storageRepository.storedEndpointSettingsFlow.first()
+            val usesLocalEndpoint = when (endpoint.type) {
+                com.dimadesu.lifestreamer.models.EndpointType.SRT ->
+                    NetworkUtils.isLocalHost(endpoint.srtAddress)
+                com.dimadesu.lifestreamer.models.EndpointType.SRTLA ->
+                    NetworkUtils.isLocalHost(endpoint.srtlaReceiverHost)
+                com.dimadesu.lifestreamer.models.EndpointType.RTMP ->
+                    NetworkUtils.isLocalHost(endpoint.rtmpUrl.toUri().host.orEmpty())
+                else -> false
+            }
+            val usesLocalRtmpSource = _activeRtmpIndex.value?.let { index ->
+                NetworkUtils.isLocalHost(
+                    storageRepository.rtmpSourceUrlFlow(index).first().toUri().host.orEmpty()
+                )
+            } ?: false
+            if (
+                usesLocalEndpoint ||
+                usesLocalRtmpSource ||
+                storageRepository.isInternalServerEnabledFlow.first()
+            ) {
+                permissions.add(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            }
+        }
+
+        return permissions
+    }
 
     /**
      * Determines if MediaProjection is required for starting the stream.
@@ -4332,6 +4357,14 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     fun setInternalServerEnabled(enabled: Boolean) {
         viewModelScope.launch {
             storageRepository.setInternalServerEnabled(enabled)
+        }
+    }
+
+    fun restartInternalServerIfEnabled() {
+        viewModelScope.launch {
+            if (!storageRepository.isInternalServerEnabledFlow.first()) return@launch
+            storageRepository.setInternalServerEnabled(false)
+            storageRepository.setInternalServerEnabled(true)
         }
     }
 
