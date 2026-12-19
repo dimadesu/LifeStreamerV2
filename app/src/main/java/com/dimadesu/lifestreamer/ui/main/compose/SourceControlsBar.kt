@@ -60,8 +60,8 @@ fun SourceControlsBar(
     onToggleSystemAudio: () -> Unit,
     onToggleAudioDebug: () -> Unit,
     onToggleSrtlaStats: () -> Unit,
+    modifier: Modifier = Modifier,
     onToggleLive: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val cameras by viewModel.availableCamerasLiveData.observeAsState(initial = emptyList())
     val showCameraControls by viewModel.showCameraControls.observeAsState(initial = true)
@@ -159,6 +159,7 @@ fun SourceControlsBar(
     cameras: List<PreviewViewModel.CameraInfo>,
     selectedCameraId: String?,
     showCameraControls: Boolean,
+    modifier: Modifier = Modifier,
     isCameraControlsDrawerOpen: Boolean = false,
     isRtmpSettingsDrawerOpen: Boolean = false,
     isAudioSourceDrawerOpen: Boolean = false,
@@ -200,8 +201,7 @@ fun SourceControlsBar(
     onToggleMute: () -> Unit = {},
     streamStatus: StreamStatus = StreamStatus.NOT_STREAMING,
     isReconnecting: Boolean = false,
-    onToggleLive: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onToggleLive: () -> Unit = {}
 ) {
     val isRtmpSource = activeRtmpIndex != null
 

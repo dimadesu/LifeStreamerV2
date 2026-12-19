@@ -82,6 +82,7 @@ fun VideoSettingsBottomDrawer(
 fun VideoSettingsBottomDrawer(
     isOpen: Boolean,
     state: VideoSettingsState,
+    modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     localRecordingWarning: String? = null,
     onSelectOrientation: (StreamOrientation) -> Unit,
@@ -95,8 +96,7 @@ fun VideoSettingsBottomDrawer(
     onSelectBitrate: (Int) -> Unit,
     onSelectProfile: (Int) -> Unit,
     onSelectLevel: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     SettingsDrawerPanel(
         isOpen = isOpen,

@@ -62,6 +62,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -136,7 +138,7 @@ fun SettingsDrawerPanel(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(modifier = modifier.fillMaxSize()) {
@@ -238,6 +240,11 @@ fun SettingsDrawerPanel(
         }
     }
     }
+}
+
+@Composable
+internal fun currentWindowHeight() = with(LocalDensity.current) {
+    LocalWindowInfo.current.containerSize.height.toDp()
 }
 
 /**

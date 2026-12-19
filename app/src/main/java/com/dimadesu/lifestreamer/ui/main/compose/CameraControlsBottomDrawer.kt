@@ -191,6 +191,7 @@ fun CameraControlsBottomDrawer(
     isOpen: Boolean,
     showCameraControls: Boolean,
     cameraDisplayName: String?,
+    modifier: Modifier = Modifier,
     isConcurrentCameraSupported: Boolean = false,
     isConcurrentCameraActive: Boolean = false,
     onToggleConcurrentCamera: () -> Unit = {},
@@ -227,12 +228,11 @@ fun CameraControlsBottomDrawer(
     availableNoiseReductionModes: List<Int> = emptyList(),
     currentNoiseReductionMode: Int = PreviewViewModel.NOISE_REDUCTION_MODE_OFF,
     onSelectNoiseReductionMode: (Int) -> Unit = {},
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(

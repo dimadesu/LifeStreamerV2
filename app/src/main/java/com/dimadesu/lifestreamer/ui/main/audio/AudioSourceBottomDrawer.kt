@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +57,7 @@ import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
 import com.dimadesu.lifestreamer.ui.main.compose.DrawerFontScale
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
+import com.dimadesu.lifestreamer.ui.main.compose.currentWindowHeight
 import com.dimadesu.lifestreamer.ui.main.compose.verticalScrollbar
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
@@ -106,13 +108,10 @@ fun AudioSourceBottomDrawer(
         scope = LocalRecordingWarningScope.AUDIO_ONLY
     )
 
-    val context = LocalContext.current
-    val options = remember(context) {
-        val entries = context.resources.getStringArray(R.array.AudioSourceTypeEntries)
-        val values = context.resources.getStringArray(R.array.AudioSourceTypeEntryValues)
-        entries.zip(values.mapNotNull { it.toIntOrNull() }).map { (name, value) ->
-            AudioSourceOption(name = name, value = value)
-        }
+    val entries = stringArrayResource(R.array.AudioSourceTypeEntries)
+    val values = stringArrayResource(R.array.AudioSourceTypeEntryValues)
+    val options = entries.zip(values.mapNotNull { it.toIntOrNull() }).map { (name, value) ->
+        AudioSourceOption(name = name, value = value)
     }
 
     AudioSourceBottomDrawer(
@@ -151,6 +150,7 @@ fun AudioSourceBottomDrawer(
 fun AudioSourceBottomDrawer(
     isOpen: Boolean,
     audioSettingsState: AudioSettingsState,
+    modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     localRecordingWarning: String? = null,
     onSelectEncoder: (String) -> Unit,
@@ -162,12 +162,11 @@ fun AudioSourceBottomDrawer(
     selectedSourceType: Int,
     debugInfo: AudioDebugInfo?,
     onSelectSourceType: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(

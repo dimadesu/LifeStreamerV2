@@ -171,17 +171,17 @@ fun RtmpSettingsBottomDrawer(
     onSetRequireAudioTrack: (Boolean) -> Unit,
     bufferForPlaybackMs: Int,
     onSetBufferForPlaybackMs: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     internalServerEnabled: Boolean = false,
     internalServerRunning: Boolean = false,
     internalServerError: String? = null,
     internalServerUrls: List<MediaMtxManager.ServerUrlEntry> = emptyList(),
     onSetInternalServerEnabled: (Boolean) -> Unit = {},
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(
