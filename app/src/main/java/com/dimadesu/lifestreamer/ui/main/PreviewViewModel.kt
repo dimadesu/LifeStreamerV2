@@ -4905,8 +4905,6 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     }
 
     override fun onCleared() {
-        super.onCleared()
-        
         // Clean up audio level monitoring
         disableAudioLevelMonitoring()
 
