@@ -29,6 +29,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.dimadesu.lifestreamer.services.utils.NotificationUtils
+import com.dimadesu.lifestreamer.utils.NetworkUtils
 import com.dimadesu.lifestreamer.ui.main.MainActivity
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.utils.dataStore
@@ -464,7 +465,7 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
                             ContextCompat.checkSelfPermission(
                                 this@CameraStreamerService,
-                                Manifest.permission.ACCESS_LOCAL_NETWORK
+                                NetworkUtils.ACCESS_LOCAL_NETWORK
                             ) == PackageManager.PERMISSION_GRANTED
                     if (hasLocalNetworkPermission) {
                         MediaMtxManager.start(this@CameraStreamerService)

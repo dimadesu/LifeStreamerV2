@@ -84,6 +84,7 @@ import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
+import com.dimadesu.lifestreamer.utils.NetworkUtils
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -162,10 +163,10 @@ fun RtmpSettingsBottomDrawer(
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
                 ContextCompat.checkSelfPermission(
                     context,
-                    Manifest.permission.ACCESS_LOCAL_NETWORK
+                    NetworkUtils.ACCESS_LOCAL_NETWORK
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                localNetworkPermissionLauncher.launch(NetworkUtils.ACCESS_LOCAL_NETWORK)
             } else {
                 viewModel.setInternalServerEnabled(enabled)
             }
