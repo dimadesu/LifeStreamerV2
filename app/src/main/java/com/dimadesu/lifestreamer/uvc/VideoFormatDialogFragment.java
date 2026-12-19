@@ -2,7 +2,6 @@ package com.dimadesu.lifestreamer.uvc;
 
 import android.app.Dialog;
 import android.os.Bundle;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -53,7 +52,7 @@ public class VideoFormatDialogFragment extends DialogFragment {
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
-        mBinding = FragmentVideoFormatBinding.inflate(LayoutInflater.from(builder.getContext()));
+        mBinding = FragmentVideoFormatBinding.inflate(getLayoutInflater());
 
         updateDialogUI();
 
