@@ -107,6 +107,7 @@ fun Modifier.verticalScrollbar(
 )
 
 private const val DRAWER_FONT_SCALE = 1.2f
+internal val portraitDrawerBottomPadding = 56.dp
 
 /**
  * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
@@ -184,7 +185,7 @@ fun SettingsDrawerPanel(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )

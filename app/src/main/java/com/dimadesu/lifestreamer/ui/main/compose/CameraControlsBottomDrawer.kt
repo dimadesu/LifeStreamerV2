@@ -275,7 +275,7 @@ fun CameraControlsBottomDrawer(
                                 .widthIn(min = 300.dp, max = 340.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
                                 .widthIn(min = 320.dp, max = 390.dp)
                         }
                     )
