@@ -22,6 +22,16 @@ verify_sha256() {
     fi
 }
 
+require_go_version() {
+    local actual_version
+    actual_version="$(go env GOVERSION)"
+    if [[ "$actual_version" != "go$GO_VERSION" ]]; then
+        echo "Error: Go $GO_VERSION is required, but 'go' resolves to $actual_version." >&2
+        echo "Install Go $GO_VERSION or remove the conflicting 'go' binary from PATH." >&2
+        return 1
+    fi
+}
+
 # Ensures the pinned upstream MediaMTX source archive is downloaded, verified, and extracted
 # into $ROOT_DIR/.gradle/mediamtx-src/$MEDIAMTX_COMMIT/src, setting MEDIAMTX_SRC_DIR.
 ensure_mediamtx_source() {
