@@ -77,8 +77,8 @@ jobs:
           restore-keys: |
             native-toolchains-${{ runner.os }}-
 
-      # - name: Test MediaMTX Go wrapper
-      #   run: scripts/test_mediamtx_wrapper.sh
+      - name: Test MediaMTX Go wrapper
+        run: scripts/test_mediamtx_wrapper.sh
 
       - name: Run lint, unit tests, and debug build
         timeout-minutes: 15
