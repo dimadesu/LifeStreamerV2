@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -121,6 +123,9 @@ fun DrawerFontScale(content: @Composable () -> Unit) {
     }
 }
 
+fun Modifier.settingsDrawerInsets(): Modifier =
+    safeDrawingPadding().imePadding()
+
 /**
  * Shared chrome of the settings drawers:
  * - Slides in as a side inspector from the right edge in landscape.
@@ -141,7 +146,7 @@ fun SettingsDrawerPanel(
     val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().settingsDrawerInsets()) {
         AnimatedVisibility(
             visible = isOpen,
             enter = if (isLandscape) {

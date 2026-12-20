@@ -58,6 +58,7 @@ import com.dimadesu.lifestreamer.models.AudioDebugInfo
 import com.dimadesu.lifestreamer.ui.main.compose.DrawerFontScale
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
 import com.dimadesu.lifestreamer.ui.main.compose.currentWindowHeight
+import com.dimadesu.lifestreamer.ui.main.compose.settingsDrawerInsets
 import com.dimadesu.lifestreamer.ui.main.compose.verticalScrollbar
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
@@ -170,7 +171,7 @@ fun AudioSourceBottomDrawer(
 
     DrawerFontScale {
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().settingsDrawerInsets()
     ) {
         AnimatedVisibility(
             visible = isOpen,

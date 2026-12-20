@@ -211,7 +211,7 @@ fun RtmpSettingsBottomDrawer(
 
     DrawerFontScale {
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().settingsDrawerInsets()
     ) {
         AnimatedVisibility(
             visible = isOpen && showRtmpControls,

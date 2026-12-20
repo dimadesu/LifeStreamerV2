@@ -236,7 +236,7 @@ fun CameraControlsBottomDrawer(
 
     DrawerFontScale {
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().settingsDrawerInsets()
     ) {
         AnimatedVisibility(
             visible = isOpen && showCameraControls,
