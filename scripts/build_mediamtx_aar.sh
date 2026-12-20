@@ -25,6 +25,9 @@ LOCAL_GO_ROOT="$ROOT_DIR/.gradle/go-toolchain"
 TOOLS_BIN="$LOCAL_GO_ROOT/bin"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin"
 
+# Keep modules and compiled packages under the path restored by CI.
+configure_go_cache
+
 # Auto-bootstrap a local portable Go toolchain inside .gradle/go-toolchain if 'go' is not installed
 if ! command -v go >/dev/null 2>&1; then
     OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -62,7 +65,6 @@ if ! command -v go >/dev/null 2>&1; then
     rm -f "$TMP_TAR"
 
     export GOROOT="$LOCAL_GO_ROOT/go"
-    export GOPATH="$LOCAL_GO_ROOT/gopath"
     export PATH="$GOROOT/bin:$PATH"
 fi
 

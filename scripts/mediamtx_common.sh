@@ -22,6 +22,13 @@ verify_sha256() {
     fi
 }
 
+configure_go_cache() {
+    local local_go_root="$ROOT_DIR/.gradle/go-toolchain"
+    export GOPATH="$local_go_root/gopath"
+    export GOMODCACHE="$local_go_root/gopath/pkg/mod"
+    export GOCACHE="$local_go_root/build-cache"
+}
+
 require_go_version() {
     local actual_version
     actual_version="$(go env GOVERSION)"

@@ -162,6 +162,10 @@ val buildMediaMtxAar = tasks.register<Exec>("buildMediaMtxAar") {
     inputs.file(rootProject.file("scripts/mediamtx_common.sh"))
     inputs.file(rootProject.file("scripts/build_mediamtx_aar.sh"))
     outputs.file(file("libs/mediamtx.aar"))
+    // Exec tasks aren't cacheable by default. Opting in lets CI restore the built AAR
+    // from Gradle's build cache (persisted across runs by gradle/actions/setup-gradle)
+    // instead of re-running the ~2-3 minute Go cross-compile when inputs are unchanged.
+    outputs.cacheIf { true }
 }
 
 tasks.named("preBuild").configure {

@@ -33,6 +33,7 @@ if ! command -v go >/dev/null 2>&1; then
     exit 1
 fi
 
+configure_go_cache
 require_go_version
 
 # Fixed path (not mktemp) so Go's build cache, which is path-sensitive for in-module packages,
