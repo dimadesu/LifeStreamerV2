@@ -34,6 +34,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresPermission
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
@@ -160,7 +161,8 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
                     onSrtHelp = { startActivity(Intent(requireContext(), SrtHelpActivity::class.java)) },
                     onUvcHelp = { startActivity(Intent(requireContext(), UvcHelpActivity::class.java)) },
                     onKnownIssues = { startActivity(Intent(requireContext(), KnownIssuesActivity::class.java)) },
-                    onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) }
+                    onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) },
+                    modifier = Modifier.safeDrawingPadding()
                 )
             }
         }
@@ -168,7 +170,10 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
         binding.topRightControlsComposeView.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                TopRightControlsBar(viewModel = previewViewModel)
+                TopRightControlsBar(
+                    viewModel = previewViewModel,
+                    modifier = Modifier.safeDrawingPadding()
+                )
             }
         }
 
@@ -241,7 +246,8 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
                     },
                     onToggleLive = {
                         toggleLiveStream()
-                    }
+                    },
+                    modifier = Modifier.safeDrawingPadding()
                 )
             }
         }
