@@ -233,7 +233,7 @@ fun RtmpSettingsBottomDrawer(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.75f).coerceAtMost(520.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(

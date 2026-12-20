@@ -58,6 +58,7 @@ import com.dimadesu.lifestreamer.models.AudioDebugInfo
 import com.dimadesu.lifestreamer.ui.main.compose.DrawerFontScale
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
 import com.dimadesu.lifestreamer.ui.main.compose.currentWindowHeight
+import com.dimadesu.lifestreamer.ui.main.compose.portraitDrawerMaxHeight
 import com.dimadesu.lifestreamer.ui.main.compose.portraitDrawerBottomPadding
 import com.dimadesu.lifestreamer.ui.main.compose.settingsDrawerInsets
 import com.dimadesu.lifestreamer.ui.main.compose.verticalScrollbar
@@ -194,7 +195,7 @@ fun AudioSourceBottomDrawer(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.85f).coerceAtMost(640.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(

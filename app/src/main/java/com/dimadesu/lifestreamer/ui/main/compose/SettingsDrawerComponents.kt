@@ -109,6 +109,9 @@ fun Modifier.verticalScrollbar(
 private const val DRAWER_FONT_SCALE = 1.2f
 internal val portraitDrawerBottomPadding = 56.dp
 
+internal fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
+    (screenHeight * 0.85f).coerceAtMost(640.dp)
+
 /**
  * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
  * so scaling the font scale of the local density grows them together while
@@ -168,7 +171,7 @@ fun SettingsDrawerPanel(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.85f).coerceAtMost(640.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(

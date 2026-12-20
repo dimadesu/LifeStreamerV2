@@ -258,7 +258,7 @@ fun CameraControlsBottomDrawer(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.65f).coerceAtMost(440.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(
