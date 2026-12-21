@@ -84,6 +84,7 @@ import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
+import com.dimadesu.lifestreamer.utils.DialogUtils
 import com.dimadesu.lifestreamer.utils.NetworkUtils
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
@@ -126,6 +127,8 @@ fun RtmpSettingsBottomDrawer(
         if (granted) {
             viewModel.setInternalServerEnabled(true)
             viewModel.reconcileLocalNetworkServices()
+        } else {
+            DialogUtils.showLocalNetworkPermissionAlertDialog(context)
         }
     }
     LaunchedEffect(isOpen, internalServerEnabled, internalServerRunning, lifecycleOwner) {

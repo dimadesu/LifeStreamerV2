@@ -33,6 +33,7 @@ import com.dimadesu.lifestreamer.ui.main.compose.SettingsSwitchRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsTextFieldRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
 import com.dimadesu.lifestreamer.ui.main.video.VideoSettingsState
+import com.dimadesu.lifestreamer.utils.DialogUtils
 import com.dimadesu.lifestreamer.utils.NetworkUtils
 import androidx.core.content.ContextCompat
 
@@ -216,6 +217,8 @@ private fun SrtlaSection(
         if (granted) {
             endpoint.setMoblinkEnabled(true)
             onLocalNetworkPermissionGranted()
+        } else {
+            DialogUtils.showLocalNetworkPermissionAlertDialog(context)
         }
     }
 
