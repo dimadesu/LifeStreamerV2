@@ -123,7 +123,10 @@ fun RtmpSettingsBottomDrawer(
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) viewModel.setInternalServerEnabled(true)
+        if (granted) {
+            viewModel.setInternalServerEnabled(true)
+            viewModel.reconcileLocalNetworkServices()
+        }
     }
     LaunchedEffect(isOpen, internalServerEnabled, internalServerRunning, lifecycleOwner) {
         if (isOpen && internalServerEnabled && internalServerRunning) {

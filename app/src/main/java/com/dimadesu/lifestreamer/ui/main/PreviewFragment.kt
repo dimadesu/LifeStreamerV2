@@ -860,12 +860,6 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
     private val requestLiveStreamPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
-            permissions[NetworkUtils.ACCESS_LOCAL_NETWORK] == true
-        ) {
-            previewViewModel.restartInternalServerIfEnabled()
-        }
         val missingPermissions = permissions.toList().filter {
             !it.second
         }.map { it.first }
@@ -889,6 +883,9 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
     private val requestLocalNetworkPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (granted) {
+            previewViewModel.reconcileLocalNetworkServices()
+        }
         val rtmpIndex = pendingLocalNetworkRtmpIndex
         pendingLocalNetworkRtmpIndex = null
         if (granted && rtmpIndex != null) {

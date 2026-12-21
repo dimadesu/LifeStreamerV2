@@ -440,42 +440,15 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
                 }
         }
 
-        // Start Moblink relay server early so relays can pre-connect before stream start.
-        // Reacts to settings changes at runtime (toggle, password, port).
-        // All Moblink lifecycle is delegated to SrtlaManager.
+        // Start Moblink early when configured and permitted so relays can pre-connect.
         serviceScope.launch {
-            storageRepository.moblinkConfigFlow.collect { config ->
-                if (config != null) {
-                    SrtlaManager.startMoblink(
-                        this@CameraStreamerService,
-                        config.password, config.port
-                    )
-                } else {
-                    SrtlaManager.stopMoblink()
-                }
-            }
+            storageRepository.moblinkConfigFlow.collect(::syncMoblinkServer)
         }
 
         // Start or stop the built-in MediaMTX (RTMP + SRT) server whenever its toggle is enabled
         // while the foreground service is alive, so action cameras can connect before/between streams.
         serviceScope.launch {
-            storageRepository.isInternalServerEnabledFlow.collect { enabled ->
-                if (enabled) {
-                    val hasLocalNetworkPermission =
-                        Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-                            ContextCompat.checkSelfPermission(
-                                this@CameraStreamerService,
-                                NetworkUtils.ACCESS_LOCAL_NETWORK
-                            ) == PackageManager.PERMISSION_GRANTED
-                    if (hasLocalNetworkPermission) {
-                        MediaMtxManager.start(this@CameraStreamerService)
-                    } else {
-                        Log.w(TAG, "Built-in server not started: local network permission is missing")
-                    }
-                } else {
-                    MediaMtxManager.stop()
-                }
-            }
+            storageRepository.isInternalServerEnabledFlow.collect(::syncInternalServer)
         }
 
         // Coordinate Bluetooth SCO / communication-device lifetime with actual audio usage
@@ -751,6 +724,44 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
         }
         return super.onStartCommand(intent, flags, startId)
     }
+
+    suspend fun reconcileLocalNetworkServices() {
+        syncMoblinkServer(storageRepository.moblinkConfigFlow.first())
+        syncInternalServer(storageRepository.isInternalServerEnabledFlow.first())
+    }
+
+    private fun syncMoblinkServer(config: DataStoreRepository.MoblinkConfig?) {
+        if (config == null) {
+            SrtlaManager.stopMoblink()
+            return
+        }
+        if (!hasLocalNetworkPermission()) {
+            SrtlaManager.stopMoblink()
+            Log.w(TAG, "Moblink server not started: local network permission is missing")
+            return
+        }
+        SrtlaManager.startMoblink(this, config.password, config.port)
+    }
+
+    private fun syncInternalServer(enabled: Boolean) {
+        if (!enabled) {
+            MediaMtxManager.stop()
+            return
+        }
+        if (!hasLocalNetworkPermission()) {
+            MediaMtxManager.stop()
+            Log.w(TAG, "Built-in server not started: local network permission is missing")
+            return
+        }
+        MediaMtxManager.start(this)
+    }
+
+    private fun hasLocalNetworkPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+            ContextCompat.checkSelfPermission(
+                this,
+                NetworkUtils.ACCESS_LOCAL_NETWORK
+            ) == PackageManager.PERMISSION_GRANTED
 
     override fun onStreamingStop() {
         // Don't automatically unlock stream rotation here - it will be unlocked explicitly
@@ -1395,6 +1406,14 @@ class CameraStreamerService : StreamerService<ISingleStreamer>(
             // Moblink tunnel activation is handled internally by SrtlaManager.
             val srtlaConfig = storageRepository.srtlaConfigFlow.first()
             if (srtlaConfig != null) {
+                if (!hasLocalNetworkPermission()) {
+                    val errorMsg = "Cannot start SRTLA: local network permission is required"
+                    Log.w(TAG, errorMsg)
+                    _serviceStreamStatus.tryEmit(StreamStatus.NOT_STREAMING)
+                    customNotificationUtils.notify(onErrorNotification(Throwable(errorMsg)) ?: onCreateNotification())
+                    serviceScope.launch { _configurationErrors.emit(errorMsg) }
+                    return
+                }
                 Log.i(TAG, "SRTLA mode: starting embedded SRTLA proxy (${srtlaConfig.receiverHost}:${srtlaConfig.receiverPort})")
                 SrtlaManager.start(this, srtlaConfig.receiverHost, srtlaConfig.receiverPort, srtlaConfig.listenPort)
             }

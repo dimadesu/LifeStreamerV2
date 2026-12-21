@@ -903,6 +903,20 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
             // Moblink tunnel activation is handled internally by SrtlaManager.
             val srtlaConfig = storageRepository.srtlaConfigFlow.first()
             if (srtlaConfig != null) {
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                    ContextCompat.checkSelfPermission(
+                        application,
+                        NetworkUtils.ACCESS_LOCAL_NETWORK
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    val error = "Cannot start SRTLA: local network permission is required"
+                    Log.w(TAG, error)
+                    if (!shouldSuppressErrors) {
+                        _streamerErrorLiveData.postValue(error)
+                    }
+                    return false
+                }
                 Log.i(TAG, "SRTLA mode: starting embedded SRTLA proxy (${srtlaConfig.receiverHost}:${srtlaConfig.receiverPort})")
                 SrtlaManager.start(getApplication(), srtlaConfig.receiverHost, srtlaConfig.receiverPort, srtlaConfig.listenPort)
             }
@@ -1437,9 +1451,13 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
         if (!bindToStreamerService()) {
             return false
         }
-        return withTimeoutOrNull(SERVICE_CONNECTION_TIMEOUT_MS) {
+        val isReady = withTimeoutOrNull(SERVICE_CONNECTION_TIMEOUT_MS) {
             _serviceReady.first { it && serviceStreamer != null }
         } == true
+        if (isReady) {
+            service?.reconcileLocalNetworkServices()
+        }
+        return isReady
     }
 
     private fun bindToStreamerService(): Boolean {
@@ -1693,6 +1711,12 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
                 "Unable to start streaming service: ${t.message ?: t.javaClass.simpleName}"
             )
             return false
+        }
+    }
+
+    fun reconcileLocalNetworkServices() {
+        viewModelScope.launch {
+            service?.reconcileLocalNetworkServices()
         }
     }
 
@@ -4412,14 +4436,6 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
     fun setInternalServerEnabled(enabled: Boolean) {
         viewModelScope.launch {
             storageRepository.setInternalServerEnabled(enabled)
-        }
-    }
-
-    fun restartInternalServerIfEnabled() {
-        viewModelScope.launch {
-            if (!storageRepository.isInternalServerEnabledFlow.first()) return@launch
-            storageRepository.setInternalServerEnabled(false)
-            storageRepository.setInternalServerEnabled(true)
         }
     }
 
