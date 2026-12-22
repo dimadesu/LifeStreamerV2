@@ -3,7 +3,6 @@ package com.dimadesu.lifestreamer.uvc;
 import android.app.Dialog;
 import android.hardware.usb.UsbDevice;
 import android.os.Bundle;
-import android.view.LayoutInflater;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -39,7 +38,7 @@ public class DeviceListDialogFragment extends DialogFragment {
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
-        View view = LayoutInflater.from(builder.getContext()).inflate(R.layout.fragment_device_list, null);
+        View view = getLayoutInflater().inflate(R.layout.fragment_device_list, null);
         initDeviceList(view);
 
         builder.setTitle("Select Device");

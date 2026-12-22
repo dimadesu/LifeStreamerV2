@@ -33,6 +33,9 @@ if ! command -v go >/dev/null 2>&1; then
     exit 1
 fi
 
+configure_go_cache
+require_go_version
+
 # Fixed path (not mktemp) so Go's build cache, which is path-sensitive for in-module packages,
 # stays valid between runs. It lives under the git-ignored .gradle/ and is removed on exit.
 WORK_DIR="$ROOT_DIR/.gradle/mediamtx-wrapper-test"

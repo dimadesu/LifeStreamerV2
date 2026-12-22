@@ -1,5 +1,9 @@
 package com.dimadesu.lifestreamer.ui.main.endpoint
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,6 +33,9 @@ import com.dimadesu.lifestreamer.ui.main.compose.SettingsSwitchRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsTextFieldRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
 import com.dimadesu.lifestreamer.ui.main.video.VideoSettingsState
+import com.dimadesu.lifestreamer.utils.DialogUtils
+import com.dimadesu.lifestreamer.utils.NetworkUtils
+import androidx.core.content.ContextCompat
 
 /**
  * Stateful Composable for the Endpoint Settings drawer/panel:
@@ -91,7 +99,11 @@ fun EndpointSettingsBottomDrawer(
                 RtmpSection(settings, endpoint)
             }
             if (capabilities.hasSrtlaCapabilities) {
-                SrtlaSection(settings, endpoint)
+                SrtlaSection(
+                    settings,
+                    endpoint,
+                    onLocalNetworkPermissionGranted = viewModel::reconcileLocalNetworkServices
+                )
             }
             if (capabilities.hasFileCapabilities) {
                 LocalRecordingSection(
@@ -193,7 +205,23 @@ private fun RtmpSection(settings: StoredEndpointSettings, endpoint: EndpointDraw
 }
 
 @Composable
-private fun SrtlaSection(settings: StoredEndpointSettings, endpoint: EndpointDrawerController) {
+private fun SrtlaSection(
+    settings: StoredEndpointSettings,
+    endpoint: EndpointDrawerController,
+    onLocalNetworkPermissionGranted: () -> Unit
+) {
+    val context = LocalContext.current
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            endpoint.setMoblinkEnabled(true)
+            onLocalNetworkPermissionGranted()
+        } else {
+            DialogUtils.showLocalNetworkPermissionAlertDialog(context)
+        }
+    }
+
     SettingsSectionTitle(stringResource(R.string.srtla_settings))
     SettingsTextFieldRow(
         title = stringResource(R.string.srtla_receiver_host),
@@ -241,7 +269,20 @@ private fun SrtlaSection(settings: StoredEndpointSettings, endpoint: EndpointDra
         title = stringResource(R.string.moblink_enabled),
         summary = stringResource(R.string.moblink_summary),
         checked = settings.moblinkEnabled,
-        onCheckedChange = endpoint::setMoblinkEnabled
+        onCheckedChange = { enabled ->
+            if (
+                enabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    NetworkUtils.ACCESS_LOCAL_NETWORK
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                localNetworkPermissionLauncher.launch(NetworkUtils.ACCESS_LOCAL_NETWORK)
+            } else {
+                endpoint.setMoblinkEnabled(enabled)
+            }
+        }
     )
     if (settings.moblinkEnabled) {
         SettingsTextFieldRow(

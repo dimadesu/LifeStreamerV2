@@ -48,4 +48,18 @@ object DialogUtils {
             }
             .show()
     }
+
+    fun showLocalNetworkPermissionAlertDialog(
+        context: Context,
+        afterPositiveButton: () -> Unit = {}
+    ) {
+        materialDialogBuilder(context)
+            .setTitle(R.string.local_network_permission)
+            .setMessage(R.string.local_network_permission_not_granted)
+            .setPositiveButton(android.R.string.ok) { dialogInterface: DialogInterface, _: Int ->
+                dialogInterface.dismiss()
+                afterPositiveButton()
+            }
+            .show()
+    }
 }

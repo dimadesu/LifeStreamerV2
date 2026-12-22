@@ -1,10 +1,15 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -79,6 +84,9 @@ import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.DataStoreRepository
 import com.dimadesu.lifestreamer.mediamtx.MediaMtxManager
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
+import com.dimadesu.lifestreamer.utils.DialogUtils
+import com.dimadesu.lifestreamer.utils.NetworkUtils
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -112,6 +120,17 @@ fun RtmpSettingsBottomDrawer(
     val internalServerUrls by MediaMtxManager.serverUrls.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.setInternalServerEnabled(true)
+            viewModel.reconcileLocalNetworkServices()
+        } else {
+            DialogUtils.showLocalNetworkPermissionAlertDialog(context)
+        }
+    }
     LaunchedEffect(isOpen, internalServerEnabled, internalServerRunning, lifecycleOwner) {
         if (isOpen && internalServerEnabled && internalServerRunning) {
             // Periodically rescan active interfaces while the URL list is visible so
@@ -144,7 +163,20 @@ fun RtmpSettingsBottomDrawer(
         internalServerRunning = internalServerRunning,
         internalServerError = internalServerError,
         internalServerUrls = internalServerUrls,
-        onSetInternalServerEnabled = { viewModel.setInternalServerEnabled(it) },
+        onSetInternalServerEnabled = { enabled ->
+            if (
+                enabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    NetworkUtils.ACCESS_LOCAL_NETWORK
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                localNetworkPermissionLauncher.launch(NetworkUtils.ACCESS_LOCAL_NETWORK)
+            } else {
+                viewModel.setInternalServerEnabled(enabled)
+            }
+        },
         onClose = { viewModel.setRtmpSettingsDrawerOpen(false) },
         modifier = modifier
     )
@@ -171,21 +203,21 @@ fun RtmpSettingsBottomDrawer(
     onSetRequireAudioTrack: (Boolean) -> Unit,
     bufferForPlaybackMs: Int,
     onSetBufferForPlaybackMs: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     internalServerEnabled: Boolean = false,
     internalServerRunning: Boolean = false,
     internalServerError: String? = null,
     internalServerUrls: List<MediaMtxManager.ServerUrlEntry> = emptyList(),
     onSetInternalServerEnabled: (Boolean) -> Unit = {},
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().settingsDrawerInsets()
     ) {
         AnimatedVisibility(
             visible = isOpen && showRtmpControls,
@@ -207,7 +239,7 @@ fun RtmpSettingsBottomDrawer(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.75f).coerceAtMost(520.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(
@@ -224,7 +256,7 @@ fun RtmpSettingsBottomDrawer(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )

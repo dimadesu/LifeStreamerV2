@@ -105,11 +105,12 @@ class CameraStabilizationController {
         scope.launch {
             try {
                 if (settings.isActiveFlow.value) {
-                    applyModeToCamera(settings, mode)
-                    _currentMode.postValue(mode)
-                    if (isUserExplicit) {
-                        val modeName = getStabilizationModeName(mode)
-                        onFeedback?.invoke("Stabilisation: $modeName")
+                    if (applyModeToCamera(settings, mode)) {
+                        _currentMode.postValue(mode)
+                        if (isUserExplicit) {
+                            val modeName = getStabilizationModeName(mode)
+                            onFeedback?.invoke("Stabilisation: $modeName")
+                        }
                     }
                 } else {
                     Log.w(TAG, "Cannot set stabilization: camera session is not active")
@@ -169,61 +170,67 @@ class CameraStabilizationController {
      * Applies the stabilization mode to [CameraSettings] ensuring optical and video
      * stabilization are mutually exclusive before submitting to the capture session.
      */
-    suspend fun applyModeToCamera(settings: CameraSettings, mode: Int) {
-        val isOisAvailable = settings.stabilization.isOpticalAvailable
-        when (mode) {
-            STABILIZATION_MODE_OFF -> {
-                if (isOisAvailable) {
-                    settings.set(
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
-                    )
-                }
-                settings.set(
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF
-                )
-            }
-            STABILIZATION_MODE_OPTICAL -> {
-                settings.set(
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF
-                )
-                if (isOisAvailable) {
-                    settings.set(
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_ON
-                    )
-                }
-            }
-            STABILIZATION_MODE_VIDEO -> {
-                if (isOisAvailable) {
-                    settings.set(
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
-                    )
-                }
-                settings.set(
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_ON
-                )
-            }
-            STABILIZATION_MODE_PREVIEW -> {
-                if (isOisAvailable) {
-                    settings.set(
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
-                    )
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    suspend fun applyModeToCamera(settings: CameraSettings, mode: Int): Boolean {
+        return try {
+            val isOisAvailable = settings.stabilization.isOpticalAvailable
+            when (mode) {
+                STABILIZATION_MODE_OFF -> {
+                    if (isOisAvailable) {
+                        settings.set(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                        )
+                    }
                     settings.set(
                         CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                        CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                        CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF
                     )
                 }
+                STABILIZATION_MODE_OPTICAL -> {
+                    settings.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    )
+                    if (isOisAvailable) {
+                        settings.set(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_ON
+                        )
+                    }
+                }
+                STABILIZATION_MODE_VIDEO -> {
+                    if (isOisAvailable) {
+                        settings.set(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                        )
+                    }
+                    settings.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                    )
+                }
+                STABILIZATION_MODE_PREVIEW -> {
+                    if (isOisAvailable) {
+                        settings.set(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            CaptureResult.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        settings.set(
+                            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                            CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                        )
+                    }
+                }
             }
+            settings.applyRepeatingSession()
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot apply stabilization without CAMERA permission", e)
+            false
         }
-        settings.applyRepeatingSession()
     }
 
     companion object {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
+import android.os.Build
 import android.util.Log
 import com.dimadesu.lifestreamer.audio.BluetoothAudioSource
 import com.dimadesu.lifestreamer.audio.MicrophoneAudioSource
@@ -89,8 +90,13 @@ class AudioDebugInfoReader(private val application: Application) {
 
         val actualSystemSource = ourConfig?.let { config ->
             val clientName = audioSourceName(config.clientAudioSource)
-            val actualName = audioSourceName(config.audioSource)
-            if (config.clientAudioSource != config.audioSource) {
+            val actualAudioSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                config.audioSource
+            } else {
+                config.clientAudioSource
+            }
+            val actualName = audioSourceName(actualAudioSource)
+            if (config.clientAudioSource != actualAudioSource) {
                 "Requested: $clientName → Actual: $actualName"
             } else {
                 actualName
@@ -119,22 +125,28 @@ class AudioDebugInfoReader(private val application: Application) {
                 actualChannelMask = systemFormat.channelMask
                 actualFormat = systemFormat.encoding
 
-                // Prefer effects (what's actually running), fall back to clientEffects (requested)
-                val effectsToCheck = try {
-                    ourConfig.effects
-                } catch (e: Exception) {
-                    ourConfig.clientEffects
+                val effectsToCheck = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    // Prefer effects (what's actually running), fall back to requested effects.
+                    try {
+                        ourConfig.effects
+                    } catch (e: Exception) {
+                        ourConfig.clientEffects
+                    }
+                } else {
+                    null
                 }
-                hasNS = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_NS }
-                hasAEC = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_AEC }
-                hasAGC = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_AGC }
+                if (effectsToCheck != null) {
+                    hasNS = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_NS }
+                    hasAEC = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_AEC }
+                    hasAGC = effectsToCheck.any { it.type == AudioEffect.EFFECT_TYPE_AGC }
+                }
                 hasActiveRecording = true
 
                 Log.d(
                     TAG,
                     "Audio config from system: SR=$actualSampleRate, CH=$actualChannelMask, " +
                         "FMT=$actualFormat, Routed=$routedDeviceDisplay, Effects: NS=$hasNS, AEC=$hasAEC, AGC=$hasAGC " +
-                        "(from ${effectsToCheck.size} effects)"
+                        if (effectsToCheck != null) "(from ${effectsToCheck.size} effects)" else ""
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to get audio effects and format: ${e.message}")

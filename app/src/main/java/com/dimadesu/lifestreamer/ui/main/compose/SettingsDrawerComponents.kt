@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -61,6 +63,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -103,6 +107,10 @@ fun Modifier.verticalScrollbar(
 )
 
 private const val DRAWER_FONT_SCALE = 1.2f
+internal val portraitDrawerBottomPadding = 56.dp
+
+internal fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
+    (screenHeight * 0.85f).coerceAtMost(640.dp)
 
 /**
  * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
@@ -118,6 +126,9 @@ fun DrawerFontScale(content: @Composable () -> Unit) {
         content()
     }
 }
+
+fun Modifier.settingsDrawerInsets(): Modifier =
+    safeDrawingPadding().imePadding()
 
 /**
  * Shared chrome of the settings drawers:
@@ -136,10 +147,10 @@ fun SettingsDrawerPanel(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().settingsDrawerInsets()) {
         AnimatedVisibility(
             visible = isOpen,
             enter = if (isLandscape) {
@@ -160,7 +171,7 @@ fun SettingsDrawerPanel(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.85f).coerceAtMost(640.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(
@@ -177,7 +188,7 @@ fun SettingsDrawerPanel(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )
@@ -238,6 +249,11 @@ fun SettingsDrawerPanel(
         }
     }
     }
+}
+
+@Composable
+internal fun currentWindowHeight() = with(LocalDensity.current) {
+    LocalWindowInfo.current.containerSize.height.toDp()
 }
 
 /**

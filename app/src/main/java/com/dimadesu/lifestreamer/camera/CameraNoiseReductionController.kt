@@ -105,11 +105,12 @@ class CameraNoiseReductionController {
         scope.launch {
             try {
                 if (settings.isActiveFlow.value) {
-                    applyModeToCamera(settings, mode)
-                    _currentMode.postValue(mode)
-                    if (isUserExplicit) {
-                        val modeName = getNoiseReductionModeName(mode)
-                        onFeedback?.invoke("Noise Reduction: $modeName")
+                    if (applyModeToCamera(settings, mode)) {
+                        _currentMode.postValue(mode)
+                        if (isUserExplicit) {
+                            val modeName = getNoiseReductionModeName(mode)
+                            onFeedback?.invoke("Noise Reduction: $modeName")
+                        }
                     }
                 } else {
                     Log.w(TAG, "Cannot set noise reduction: camera session is not active")
@@ -162,9 +163,15 @@ class CameraNoiseReductionController {
     /**
      * Applies the noise reduction mode to [CameraSettings] and updates the repeating capture session.
      */
-    suspend fun applyModeToCamera(settings: CameraSettings, mode: Int) {
-        settings.set(CaptureRequest.NOISE_REDUCTION_MODE, mode)
-        settings.applyRepeatingSession()
+    suspend fun applyModeToCamera(settings: CameraSettings, mode: Int): Boolean {
+        return try {
+            settings.set(CaptureRequest.NOISE_REDUCTION_MODE, mode)
+            settings.applyRepeatingSession()
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot apply noise reduction without CAMERA permission", e)
+            false
+        }
     }
 
     companion object {

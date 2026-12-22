@@ -191,6 +191,7 @@ fun CameraControlsBottomDrawer(
     isOpen: Boolean,
     showCameraControls: Boolean,
     cameraDisplayName: String?,
+    modifier: Modifier = Modifier,
     isConcurrentCameraSupported: Boolean = false,
     isConcurrentCameraActive: Boolean = false,
     onToggleConcurrentCamera: () -> Unit = {},
@@ -227,16 +228,15 @@ fun CameraControlsBottomDrawer(
     availableNoiseReductionModes: List<Int> = emptyList(),
     currentNoiseReductionMode: Int = PreviewViewModel.NOISE_REDUCTION_MODE_OFF,
     onSelectNoiseReductionMode: (Int) -> Unit = {},
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onClose: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
+    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().settingsDrawerInsets()
     ) {
         AnimatedVisibility(
             visible = isOpen && showCameraControls,
@@ -258,7 +258,7 @@ fun CameraControlsBottomDrawer(
             val maxPanelHeight = if (isLandscape) {
                 (screenHeight - 24.dp).coerceAtLeast(200.dp)
             } else {
-                (screenHeight * 0.65f).coerceAtMost(440.dp)
+                portraitDrawerMaxHeight(screenHeight)
             }
 
             Surface(
@@ -275,7 +275,7 @@ fun CameraControlsBottomDrawer(
                                 .widthIn(min = 300.dp, max = 340.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = 76.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
                                 .widthIn(min = 320.dp, max = 390.dp)
                         }
                     )

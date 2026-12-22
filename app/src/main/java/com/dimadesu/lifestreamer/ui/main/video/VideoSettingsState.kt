@@ -66,6 +66,7 @@ data class VideoSettingsState(
 class VideoSettingsStateBuilder(private val application: Application) {
 
     private val profileLevelDisplay by lazy { ProfileLevelDisplay(application) }
+    private val av1MimeType = "video/av01"
 
     /**
      * @property shouldPersist true when stored values were corrected and should be written back.
@@ -83,7 +84,7 @@ class VideoSettingsStateBuilder(private val application: Application) {
             MediaFormat.MIMETYPE_VIDEO_H263 to application.getString(R.string.video_encoder_h263),
             MediaFormat.MIMETYPE_VIDEO_VP9 to application.getString(R.string.video_encoder_vp9),
             MediaFormat.MIMETYPE_VIDEO_VP8 to application.getString(R.string.video_encoder_vp8),
-            MediaFormat.MIMETYPE_VIDEO_AV1 to application.getString(R.string.video_encoder_av1)
+            av1MimeType to application.getString(R.string.video_encoder_av1)
         )
         val storedEncoder = stored.encoder ?: ApplicationConstants.Video.defaultEncoder
         val encoder = when {

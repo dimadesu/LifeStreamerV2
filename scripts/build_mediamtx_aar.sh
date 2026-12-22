@@ -25,6 +25,9 @@ LOCAL_GO_ROOT="$ROOT_DIR/.gradle/go-toolchain"
 TOOLS_BIN="$LOCAL_GO_ROOT/bin"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/go/bin:$HOME/go/bin:$LOCAL_GO_ROOT/go/bin"
 
+# Keep modules and compiled packages under the path restored by CI.
+configure_go_cache
+
 # Auto-bootstrap a local portable Go toolchain inside .gradle/go-toolchain if 'go' is not installed
 if ! command -v go >/dev/null 2>&1; then
     OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -62,9 +65,10 @@ if ! command -v go >/dev/null 2>&1; then
     rm -f "$TMP_TAR"
 
     export GOROOT="$LOCAL_GO_ROOT/go"
-    export GOPATH="$LOCAL_GO_ROOT/gopath"
     export PATH="$GOROOT/bin:$PATH"
 fi
+
+require_go_version
 
 # Install pinned gomobile and gobind into an isolated project-local bin dir
 # so builds do not depend on whatever version happens to be in global GOPATH/bin.
@@ -97,21 +101,27 @@ if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME" ]]; then
     exit 1
 fi
 
-# Resolve ANDROID_NDK_HOME: prefer the pinned NDK_VERSION (matching bond-bunny) for 16KB page alignment.
-if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
-    if [[ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
-        export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
-    elif [[ -d "$ANDROID_HOME/ndk" ]]; then
-        LATEST_NDK=$(ls -1 "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
-        if [[ -n "$LATEST_NDK" ]]; then
-            echo "Warning: Pinned NDK $NDK_VERSION not found in $ANDROID_HOME/ndk; falling back to $LATEST_NDK." >&2
-            export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$LATEST_NDK"
-        fi
+# Resolve ANDROID_NDK_HOME: always use the pinned NDK_VERSION (matching bond-bunny) for 16KB
+# page alignment, even when a hosted runner preconfigures ANDROID_NDK_HOME to another version.
+if [[ -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+    if [[ -n "${ANDROID_NDK_HOME:-}" && "$ANDROID_NDK_HOME" != "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+        echo "Warning: ANDROID_NDK_HOME is set to $ANDROID_NDK_HOME; using pinned NDK $NDK_VERSION instead." >&2
     fi
+    export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
 fi
 
 if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
-    echo "Error: Android NDK not found. Install NDK $NDK_VERSION via Android SDK Manager or set ANDROID_NDK_HOME." >&2
+    echo "Error: Android NDK $NDK_VERSION not found. Install it via Android SDK Manager." >&2
+    exit 1
+fi
+NDK_PROPERTIES="$ANDROID_NDK_HOME/source.properties"
+NDK_REVISION=""
+if [[ -f "$NDK_PROPERTIES" ]]; then
+    NDK_REVISION="$(sed -n 's/^Pkg\.Revision = //p' "$NDK_PROPERTIES" | head -n 1)"
+fi
+if [[ "$NDK_REVISION" != "$NDK_VERSION" ]]; then
+    echo "Error: ANDROID_NDK_HOME must use NDK $NDK_VERSION, but resolved to $ANDROID_NDK_HOME." >&2
+    echo "Install NDK $NDK_VERSION or unset ANDROID_NDK_HOME." >&2
     exit 1
 fi
 
