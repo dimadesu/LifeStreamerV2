@@ -70,11 +70,26 @@ LS V2 ideas:
 - Allow myself to modify StreamPack SDK a lot more.
 - Etc.
 
-## GitHub releases
+## How to install
 
-I want to have a place to store these experimental V2 releases (.apk files) without polluting main V1 project.
+### Option 1. Google Play Store releases via alpha testing
 
-That's why this repository exists. I'll publish V2 .apk files here as GitHub releases.
+LifeStreamerV2 app can be installed from from Google Play Store via alpha testing releases. Currently it's registered as a completely separate app from original LifeStreamer (v1.x.x).
+
+#### Why?
+
+The app hasn't been approved for public releases (production) yet.
+
+The requirement for publishing to production is for at least 12 users to have app installed for 2 weeks.
+
+#### How to become alpha tester
+
+- Send me your email associated with your Google Play Store account to dimadesu@gmail.com or DM me in Discord. I'll add it to the list of alpha testers.
+- After you're added, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
+
+### Option 2. GitHub releases
+
+LifeStramerV2 .apk files are published as GitHub releases.
 
 You can have both V1 and V2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
 
@@ -82,18 +97,6 @@ You can have both V1 and V2 apps installed at the same time. They should be inde
 - Download .apk file
 - Install
 - Enjoy!
-
-## The future
-
-Let's start here and see how it goes.
-
-Maybe this can become a completely new app.
-
-Maybe some ideas from here can be added to V1.
-
-Maybe someday this will replace V1.
-
-Not sure yet.
 
 ## Building from source
 
