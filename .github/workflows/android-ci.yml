@@ -60,7 +60,7 @@ jobs:
             "cmake;3.22.1" > /dev/null
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Restore native build toolchains
         uses: actions/cache@v6
