@@ -12,7 +12,7 @@ Share ideas or report issues in Discord https://discord.gg/2UzEkU2AJW or create 
 
 ## How to install
 
-You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
+You can have both v1 and v2 apps installed at the same time. For the most part, they should be independent and not affect each other.
 
 ### Option 1. Google Play Store releases via alpha testing
 
