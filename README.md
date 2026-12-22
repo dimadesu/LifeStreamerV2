@@ -12,6 +12,8 @@ Share ideas or report issues in Discord https://discord.gg/2UzEkU2AJW or create 
 
 ## How to install
 
+You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
+
 ### Option 1. Google Play Store releases via alpha testing
 
 LifeStreamerV2 app can be installed from from Google Play Store via alpha testing releases. Currently it's registered as a completely separate app from the original LifeStreamer (v1).
@@ -36,8 +38,6 @@ The requirement for publishing to production is for at least 12 users to have ap
 ### Option 2. GitHub releases
 
 LifeStreamerV2 .apk files are published publicly as GitHub releases.
-
-You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
 
 - Open https://github.com/dimadesu/LifeStreamerV2/releases on the device that you want to install it on
 - Download .apk file
