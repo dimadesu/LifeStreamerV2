@@ -25,7 +25,13 @@ The requirement for publishing to production is for at least 12 users to have ap
 #### How to become alpha tester
 
 - Send me your email associated with your Google Play Store account to dimadesu@gmail.com or DM me in Discord. I'll add it to the list of alpha testers.
-- After I've added to the list, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
+- After I've added you as a tester, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
+
+#### Benefits of becoming an alpha tester
+
+- Automatic updates when new versions come out (compared to GitHub releases).
+- You're helping with development as I'll have access to crash logs, statistics per device, etc.
+- You're helping to eventually make an an app publicly available for everyone via Google Play Store.
 
 ### Option 2. GitHub releases
 
@@ -86,7 +92,7 @@ LS v2 ideas:
   - Write tests.
   - Reduce complexity where possible.
   - Break down the code into pieces that have minimal dependcies.
-- Try some risky improvement ideas that are usually not worth the added complexity. Contradicts previous items about cleanup. Experiements often make code more messy, but it's good to experiment.
+- Try some risky improvement ideas that are usually not worth the added complexity. Experiements often make code more messy, but it's good to experiment.
 - Reimagine UI and settings
   - Try multiple alternative UIs (layouts).
   - Web server UI (kinda like Belabox has).
