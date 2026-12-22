@@ -29,7 +29,7 @@ The requirement for publishing to production is for at least 12 users to have ap
 
 ### Option 2. GitHub releases
 
-LifeStramerV2 .apk files are published publicly as GitHub releases.
+LifeStreamerV2 .apk files are published publicly as GitHub releases.
 
 You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
 
