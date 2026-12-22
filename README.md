@@ -22,7 +22,7 @@ LifeStreamerV2 hasn't been approved for public releases (production) on the Play
 
 The requirement for publishing to production is for at least 12 users to have app installed for 2 weeks.
 
-#### How to become alpha tester
+#### How to become an alpha tester
 
 - Send me your email associated with your Google Play Store account to dimadesu@gmail.com or DM me in Discord. I'll add it to the list of alpha testers.
 - After I've added you as a tester, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
