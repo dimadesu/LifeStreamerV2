@@ -10,6 +10,34 @@ LifeStreamerV2 (major version 2.x.x) repo is a place to take risks and try crazy
 
 Share ideas or report issues in Discord https://discord.gg/2UzEkU2AJW or create Git issues.
 
+## How to install
+
+### Option 1. Google Play Store releases via alpha testing
+
+LifeStreamerV2 app can be installed from from Google Play Store via alpha testing releases. Currently it's registered as a completely separate app from the original LifeStreamer (v1).
+
+#### Why?
+
+LifeStreamerV2 hasn't been approved for public releases (production) on the Play Store yet.
+
+The requirement for publishing to production is for at least 12 users to have app installed for 2 weeks.
+
+#### How to become alpha tester
+
+- Send me your email associated with your Google Play Store account to dimadesu@gmail.com or DM me in Discord. I'll add it to the list of alpha testers.
+- After I've added to the list, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
+
+### Option 2. GitHub releases
+
+LifeStramerV2 .apk files are published publicly as GitHub releases.
+
+You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
+
+- Open https://github.com/dimadesu/LifeStreamerV2/releases on the device that you want to install it on
+- Download .apk file
+- Install
+- Enjoy!
+
 ## LifeStreamerV2 new features on top of v1
 
 - Reimagined UI:
@@ -69,34 +97,6 @@ LS v2 ideas:
   - Video filters.
 - Allow myself to modify StreamPack SDK a lot more.
 - Etc.
-
-## How to install
-
-### Option 1. Google Play Store releases via alpha testing
-
-LifeStreamerV2 app can be installed from from Google Play Store via alpha testing releases. Currently it's registered as a completely separate app from the original LifeStreamer (v1).
-
-#### Why?
-
-LifeStreamerV2 hasn't been approved for public releases (production) on the Play Store yet.
-
-The requirement for publishing to production is for at least 12 users to have app installed for 2 weeks.
-
-#### How to become alpha tester
-
-- Send me your email associated with your Google Play Store account to dimadesu@gmail.com or DM me in Discord. I'll add it to the list of alpha testers.
-- After I've added to the list, visit this link to become a tester https://play.google.com/apps/testing/com.dimadesu.lifestreamer.v2 and download the app.
-
-### Option 2. GitHub releases
-
-LifeStramerV2 .apk files are published publicly as GitHub releases.
-
-You can have both v1 and v2 apps installed at the same time. They should be independent (for the most part) and not affect each other.
-
-- Open https://github.com/dimadesu/LifeStreamerV2/releases on the device that you want to install it on
-- Download .apk file
-- Install
-- Enjoy!
 
 ## Building from source
 
