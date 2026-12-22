@@ -29,7 +29,7 @@ The requirement for publishing to production is for at least 12 users to have ap
 
 #### Benefits of becoming an alpha tester
 
-- Automatic updates when new versions come out (compared to GitHub releases).
+- Automatic updates when new versions come out.
 - You're helping with development as I'll have access to crash logs, statistics per device, etc.
 - You're helping to eventually make an an app publicly available for everyone via Google Play Store.
 
