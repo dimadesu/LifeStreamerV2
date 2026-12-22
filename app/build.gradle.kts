@@ -69,7 +69,6 @@ android {
     packaging {
         jniLibs {
             pickFirsts += setOf("**/*.so")
-            useLegacyPackaging = true
         }
     }
 
@@ -77,6 +76,15 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.packaging.jniLibs.apply {
+            useLegacyPackaging.set(true)
+            useLegacyPackagingFromBundle.set(false)
+        }
+    }
 }
 
 dependencies {
