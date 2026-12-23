@@ -4,13 +4,13 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.dimadesu.lifestreamer.databinding.ActivityUvcHelpBinding
 import com.dimadesu.lifestreamer.ui.applySystemBarAndCutoutPadding
-import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
+import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeWithoutDeprecatedWindowApis
 
 class UvcHelpActivity : AppCompatActivity() {
     private lateinit var binding: ActivityUvcHelpBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdgeForDarkBackground()
+        enableEdgeToEdgeWithoutDeprecatedWindowApis()
         super.onCreate(savedInstanceState)
         binding = ActivityUvcHelpBinding.inflate(layoutInflater)
         setContentView(binding.root)
