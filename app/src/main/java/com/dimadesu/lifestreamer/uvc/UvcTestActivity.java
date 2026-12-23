@@ -70,7 +70,7 @@ public class UvcTestActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        WindowInsetsKt.enableEdgeToEdgeWithoutDeprecatedWindowApis(this);
+        WindowInsetsKt.enableEdgeToEdgeForDarkBackground(this);
         super.onCreate(savedInstanceState);
 
         mBinding = ActivityUvcTestBinding.inflate(getLayoutInflater());
