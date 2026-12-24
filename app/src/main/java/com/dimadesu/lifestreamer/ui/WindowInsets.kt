@@ -2,7 +2,6 @@ package com.dimadesu.lifestreamer.ui
 
 import android.graphics.Color
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -24,8 +23,6 @@ fun View.applySystemBarAndCutoutPadding(
     applyRight: Boolean = true,
     applyBottom: Boolean = true
 ) {
-    (this as? ViewGroup)?.clipToPadding = false
-
     val initialPadding = Padding(
         left = paddingLeft,
         top = paddingTop,
