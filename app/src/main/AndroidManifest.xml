@@ -44,7 +44,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/ActivityTheme"
+        android:theme="@style/Theme.AppCompat.NoActionBar"
         tools:targetApi="q">
         <activity
             android:name=".ui.main.MainActivity"

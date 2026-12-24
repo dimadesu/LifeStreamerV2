@@ -4,13 +4,13 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.dimadesu.lifestreamer.databinding.ActivityFaqHelpBinding
 import com.dimadesu.lifestreamer.ui.applySystemBarAndCutoutPadding
-import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeWithoutDeprecatedWindowApis
+import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
 
 class FaqHelpActivity : AppCompatActivity() {
     private lateinit var binding: ActivityFaqHelpBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdgeWithoutDeprecatedWindowApis()
+        enableEdgeToEdgeForDarkBackground()
         super.onCreate(savedInstanceState)
         binding = ActivityFaqHelpBinding.inflate(layoutInflater)
         setContentView(binding.root)

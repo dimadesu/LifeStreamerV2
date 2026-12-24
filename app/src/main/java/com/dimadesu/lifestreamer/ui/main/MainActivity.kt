@@ -21,11 +21,11 @@ import androidx.appcompat.app.AppCompatActivity
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.rtmp.audio.MediaProjectionService
 import com.dimadesu.lifestreamer.services.CameraStreamerService
-import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeWithoutDeprecatedWindowApis
+import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
 
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdgeWithoutDeprecatedWindowApis()
+        enableEdgeToEdgeForDarkBackground()
         super.onCreate(savedInstanceState)
 
         // Notification Quit starts a new activity when none is running.

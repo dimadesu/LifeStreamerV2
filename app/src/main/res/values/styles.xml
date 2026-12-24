@@ -1,12 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- Activity theme. Transparent system bars let the dark window background show through.
-         The two bar color attributes are deprecated in Android 15, but older versions need them. -->
-    <style name="ActivityTheme" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:enforceNavigationBarContrast" tools:targetApi="q">false</item>
-    </style>
+<resources>
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
