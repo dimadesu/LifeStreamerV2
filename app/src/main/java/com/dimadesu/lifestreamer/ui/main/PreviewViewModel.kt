@@ -1430,6 +1430,7 @@ class PreviewViewModel(private val application: Application) : ObservableViewMod
      */
     suspend fun ensureStreamerServiceStarted(): Boolean {
         if (_serviceReady.value && serviceStreamer != null) {
+            service?.reconcileLocalNetworkServices()
             return true
         }
 
