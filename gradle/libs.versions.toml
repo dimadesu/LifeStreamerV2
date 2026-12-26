@@ -17,7 +17,9 @@ databinding = "9.5.3"
 composeBom = "2026.12.00"
 activityCompose = "1.13.1"
 streampack = "3.2.1"
-uvcAndroid = "1.0.13"
+# Pinned to 1.0.11: 1.0.12/1.0.13 clamp bulk UVC transfers to 16 KB and shrink URB queue depth, breaking 1080p MJPEG cameras (e.g. Osmo Action 4)
+#noinspection NewerVersionAvailable,GradleDependency
+uvcAndroid = "1.0.11"
 gson = "2.15.0"
 media3 = "1.11.2"
 libRtmp = "v3.2.0-16kb-ndk-r28c-v2"
