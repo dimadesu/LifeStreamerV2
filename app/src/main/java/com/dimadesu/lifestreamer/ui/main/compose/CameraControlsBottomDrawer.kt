@@ -40,8 +40,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -742,16 +740,10 @@ private fun ManualFocusSliderBlock(
         }
 
         if (range.lower < range.upper) {
-            Slider(
-                value = lensDistance.coerceIn(range.lower, range.upper),
+            SettingsDrawerSlider(
+                value = lensDistance,
                 onValueChange = onValueChange,
-                valueRange = range.lower..range.upper,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF4CAF50),
-                    inactiveTrackColor = Color(0x33FFFFFF)
-                ),
-                modifier = Modifier.fillMaxWidth()
+                valueRange = range.lower..range.upper
             )
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -821,17 +813,11 @@ private fun ExposureCompensationSliderBlock(
         }
 
         if (min < max) {
-            Slider(
-                value = exposure.coerceIn(min, max),
+            SettingsDrawerSlider(
+                value = exposure,
                 onValueChange = onValueChange,
                 valueRange = min..max,
-                steps = steps.coerceAtLeast(0),
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF4CAF50),
-                    inactiveTrackColor = Color(0x33FFFFFF)
-                ),
-                modifier = Modifier.fillMaxWidth()
+                steps = steps
             )
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -895,16 +881,10 @@ private fun ZoomSliderBlock(
         }
 
         if (range.lower < range.upper) {
-            Slider(
-                value = zoom.coerceIn(range.lower, range.upper),
+            SettingsDrawerSlider(
+                value = zoom,
                 onValueChange = onValueChange,
-                valueRange = range.lower..range.upper,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF4CAF50),
-                    inactiveTrackColor = Color(0x33FFFFFF)
-                ),
-                modifier = Modifier.fillMaxWidth()
+                valueRange = range.lower..range.upper
             )
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,

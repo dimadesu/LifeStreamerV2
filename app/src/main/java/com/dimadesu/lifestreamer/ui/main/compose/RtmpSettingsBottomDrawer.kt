@@ -45,8 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -782,20 +780,14 @@ private fun RtmpBufferSliderBlock(
             )
         }
 
-        Slider(
+        SettingsDrawerSlider(
             value = bufferMs.toFloat(),
             onValueChange = { floatVal ->
                 val rounded = ((floatVal / 500f).roundToInt() * 500).coerceIn(500, 6000)
                 onValueChange(rounded)
             },
             valueRange = 500f..6000f,
-            steps = ((6000 - 500) / 500) - 1,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color(0xFF4CAF50),
-                inactiveTrackColor = Color(0x33FFFFFF)
-            ),
-            modifier = Modifier.fillMaxWidth()
+            steps = ((6000 - 500) / 500) - 1
         )
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
