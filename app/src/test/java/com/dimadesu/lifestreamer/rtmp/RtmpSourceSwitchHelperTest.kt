@@ -111,7 +111,12 @@ class RtmpSourceSwitchHelperTest {
         assertEquals(0, policy.getMinimumLoadableRetryCount(C.DATA_TYPE_MEDIA))
         assertEquals(0, policy.getMinimumLoadableRetryCount(C.DATA_TYPE_MEDIA_PROGRESSIVE_LIVE))
 
-        val eventInfo = LoadEventInfo(1L, dummyDataSpec(), Uri.EMPTY, emptyMap(), 0L, 0L, 0L)
+        val eventInfo = LoadEventInfo.Builder(1L, dummyDataSpec(), 0L)
+            .setUri(Uri.EMPTY)
+            .setResponseHeaders(emptyMap())
+            .setLoadDurationMs(0L)
+            .setBytesLoaded(0L)
+            .build()
         val mediaLoadData = MediaLoadData(C.DATA_TYPE_MEDIA)
 
         assertEquals(
