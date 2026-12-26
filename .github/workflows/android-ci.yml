@@ -42,9 +42,12 @@ jobs:
           go-version: ${{ steps.native-versions.outputs.go-version }}
           cache: false
 
-      - name: Install Android build tools
+      - name: Accept Android SDK licenses and install pinned NDK
         run: |
           # ubuntu-latest runners always set ANDROID_HOME with cmdline-tools preinstalled.
+          # Accepting licenses allows AGP to auto-install required SDK platforms, build-tools,
+          # and CMake on demand. The pinned NDK is installed explicitly because buildMediaMtxAar
+          # runs in preBuild before AGP resolves native toolchains.
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f -print -quit)"
           if [[ -z "$SDKMANAGER" ]]; then
             echo "sdkmanager was not found in the installed Android SDK" >&2
@@ -53,11 +56,7 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" \
-            "platforms;android-37.0" \
-            "build-tools;36.0.0" \
-            "ndk;${{ steps.native-versions.outputs.ndk-version }}" \
-            "cmake;3.22.1" > /dev/null
+          "$SDKMANAGER" "ndk;${{ steps.native-versions.outputs.ndk-version }}" > /dev/null
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6

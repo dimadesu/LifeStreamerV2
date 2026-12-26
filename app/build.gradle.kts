@@ -12,12 +12,17 @@ plugins {
 android {
     namespace = "com.dimadesu.lifestreamer"
 
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+
     defaultConfig {
         applicationId = "com.dimadesu.lifestreamer.v2"
 
         minSdk = 24
         targetSdk = 37
-        compileSdk = 37
 
         versionCode = 48
         versionName = "2.25.2"
