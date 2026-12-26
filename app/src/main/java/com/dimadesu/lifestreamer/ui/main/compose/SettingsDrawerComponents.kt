@@ -42,6 +42,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -525,4 +528,38 @@ fun <T> SettingsDropdownRow(
             }
         }
     }
+}
+
+/**
+ * Shared styled Material3 slider for settings drawers, bridging externally-owned float
+ * state onto [SliderState] with consistent drawer colors and range clamping.
+ */
+@Composable
+internal fun SettingsDrawerSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0
+) {
+    val clampedSteps = steps.coerceAtLeast(0)
+    val coercedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    val sliderState = remember(valueRange, clampedSteps) {
+        SliderState(
+            value = coercedValue,
+            steps = clampedSteps,
+            trackRange = valueRange
+        )
+    }
+    sliderState.value = coercedValue
+    Slider(
+        state = sliderState,
+        onValueChange = onValueChange,
+        colors = SliderDefaults.colors(
+            thumbColor = Color.White,
+            activeTrackColor = Color(0xFF4CAF50),
+            inactiveTrackColor = Color(0x33FFFFFF)
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
 }
