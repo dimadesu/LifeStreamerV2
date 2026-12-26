@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -782,14 +783,21 @@ private fun RtmpBufferSliderBlock(
             )
         }
 
+        val coercedBufferMs = bufferMs.toFloat().coerceIn(500f, 6000f)
+        val sliderState = remember {
+            SliderState(
+                value = coercedBufferMs,
+                steps = ((6000 - 500) / 500) - 1,
+                trackRange = 500f..6000f
+            )
+        }
+        sliderState.value = coercedBufferMs
         Slider(
-            value = bufferMs.toFloat(),
+            state = sliderState,
             onValueChange = { floatVal ->
                 val rounded = ((floatVal / 500f).roundToInt() * 500).coerceIn(500, 6000)
                 onValueChange(rounded)
             },
-            valueRange = 500f..6000f,
-            steps = ((6000 - 500) / 500) - 1,
             colors = SliderDefaults.colors(
                 thumbColor = Color.White,
                 activeTrackColor = Color(0xFF4CAF50),

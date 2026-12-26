@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -742,10 +743,18 @@ private fun ManualFocusSliderBlock(
         }
 
         if (range.lower < range.upper) {
+            val coercedLensDistance = lensDistance.coerceIn(range.lower, range.upper)
+            val sliderRange = range.lower..range.upper
+            val sliderState = remember(sliderRange) {
+                SliderState(
+                    value = coercedLensDistance,
+                    trackRange = sliderRange
+                )
+            }
+            sliderState.value = coercedLensDistance
             Slider(
-                value = lensDistance.coerceIn(range.lower, range.upper),
+                state = sliderState,
                 onValueChange = onValueChange,
-                valueRange = range.lower..range.upper,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Color(0xFF4CAF50),
@@ -821,11 +830,20 @@ private fun ExposureCompensationSliderBlock(
         }
 
         if (min < max) {
+            val coercedExposure = exposure.coerceIn(min, max)
+            val sliderRange = min..max
+            val clampedSteps = steps.coerceAtLeast(0)
+            val sliderState = remember(sliderRange, clampedSteps) {
+                SliderState(
+                    value = coercedExposure,
+                    steps = clampedSteps,
+                    trackRange = sliderRange
+                )
+            }
+            sliderState.value = coercedExposure
             Slider(
-                value = exposure.coerceIn(min, max),
+                state = sliderState,
                 onValueChange = onValueChange,
-                valueRange = min..max,
-                steps = steps.coerceAtLeast(0),
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Color(0xFF4CAF50),
@@ -895,10 +913,18 @@ private fun ZoomSliderBlock(
         }
 
         if (range.lower < range.upper) {
+            val coercedZoom = zoom.coerceIn(range.lower, range.upper)
+            val sliderRange = range.lower..range.upper
+            val sliderState = remember(sliderRange) {
+                SliderState(
+                    value = coercedZoom,
+                    trackRange = sliderRange
+                )
+            }
+            sliderState.value = coercedZoom
             Slider(
-                value = zoom.coerceIn(range.lower, range.upper),
+                state = sliderState,
                 onValueChange = onValueChange,
-                valueRange = range.lower..range.upper,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = Color(0xFF4CAF50),
