@@ -54,7 +54,17 @@ public class VideoFormatDialogFragment extends DialogFragment {
                 size -> mSize = size
         );
 
-        builder.setTitle("Video Format");
+        android.widget.TextView titleView = new android.widget.TextView(builder.getContext());
+        titleView.setText("Video Format");
+        titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+        titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        if (builder.getContext().getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true)) {
+            titleView.setTextColor(androidx.core.content.ContextCompat.getColor(builder.getContext(), tv.resourceId));
+        }
+        float d = getResources().getDisplayMetrics().density;
+        titleView.setPadding((int) (24 * d), (int) (16 * d), (int) (24 * d), (int) (4 * d));
+        builder.setCustomTitle(titleView);
         builder.setView(contentView);
         builder.setPositiveButton("OK", (dialog, which) -> {
             if (mOnVideoFormatSelectListener != null) {

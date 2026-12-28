@@ -109,11 +109,11 @@ fun VideoFormatDialogContent(
     val frameRates = selectedResolution?.frameRates.orEmpty()
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 4.dp)
+            .padding(horizontal = 24.dp, vertical = 0.dp)
     ) {
         FormatDropdownRow(
             label = stringResource(R.string.fragment_video_format_text_01),
@@ -177,7 +177,7 @@ private fun FormatDropdownRow(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
@@ -204,13 +204,13 @@ private fun FormatDropdownRow(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 36.dp)
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     Text(
                         text = selectedLabel,
