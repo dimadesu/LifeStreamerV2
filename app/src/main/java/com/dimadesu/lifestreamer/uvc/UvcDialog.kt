@@ -24,6 +24,9 @@ import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 /** Horizontal padding shared by the title, content and button row of UVC dialogs. */
 internal val UvcDialogHorizontalPadding = 24.dp
 
+/** Maximum dialog width. Keeps dialogs from stretching across wide/landscape screens. */
+internal val UvcDialogMaxWidth = 360.dp
+
 /**
  * Shared look for the UVC dialogs (device list, video format): rounded surface, compact
  * title, content that scrolls/shrinks only when it does not fit, and a button row.
@@ -53,7 +56,7 @@ fun UvcDialogSurface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+            modifier = Modifier.widthIn(max = UvcDialogMaxWidth).fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
                 Text(
