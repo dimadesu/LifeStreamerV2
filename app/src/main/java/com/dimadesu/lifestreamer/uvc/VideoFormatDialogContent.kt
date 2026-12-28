@@ -1,11 +1,16 @@
 package com.dimadesu.lifestreamer.uvc
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,16 +19,18 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,18 +109,14 @@ fun VideoFormatDialogContent(
     val frameRates = selectedResolution?.frameRates.orEmpty()
 
     Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 24.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = stringResource(R.string.fragment_video_format_text_01),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-        )
-        FormatDropdown(
+        FormatDropdownRow(
+            label = stringResource(R.string.fragment_video_format_text_01),
             selectedLabel = selectedFormat?.label.orEmpty(),
             options = formats.map { it.label },
             onOptionSelected = { index ->
@@ -122,20 +125,15 @@ fun VideoFormatDialogContent(
                     val updated = normalizeVideoFormatSelection(
                         formats,
                         selection.copy(type = format.type)
-                    ) ?: return@FormatDropdown
+                    ) ?: return@FormatDropdownRow
                     selection = updated
                     onSelectionChange(updated)
                 }
             }
         )
 
-        Text(
-            text = stringResource(R.string.fragment_video_format_text_02),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-        )
-        FormatDropdown(
+        FormatDropdownRow(
+            label = stringResource(R.string.fragment_video_format_text_02),
             selectedLabel = selectedResolution?.label.orEmpty(),
             options = resolutions.map { it.label },
             onOptionSelected = { index ->
@@ -144,20 +142,15 @@ fun VideoFormatDialogContent(
                     val updated = normalizeVideoFormatSelection(
                         formats,
                         selection.copy(width = resolution.width, height = resolution.height)
-                    ) ?: return@FormatDropdown
+                    ) ?: return@FormatDropdownRow
                     selection = updated
                     onSelectionChange(updated)
                 }
             }
         )
 
-        Text(
-            text = stringResource(R.string.fragment_video_format_text_03),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-        )
-        FormatDropdown(
+        FormatDropdownRow(
+            label = stringResource(R.string.fragment_video_format_text_03),
             selectedLabel = if (frameRates.contains(selection.fps)) selection.fps.toString() else "",
             options = frameRates.map { it.toString() },
             onOptionSelected = { index ->
@@ -174,42 +167,76 @@ fun VideoFormatDialogContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FormatDropdown(
+private fun FormatDropdownRow(
+    label: String,
     selectedLabel: String,
     options: List<String>,
     onOptionSelected: (Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (options.isNotEmpty()) expanded = it },
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        OutlinedTextField(
-            value = selectedLabel,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(0.4f)
         )
-        ExposedDropdownMenu(
+        ExposedDropdownMenuBox(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onExpandedChange = { if (options.isNotEmpty()) expanded = it },
+            modifier = Modifier.weight(0.6f)
         ) {
-            options.forEachIndexed { index, label ->
-                DropdownMenuItem(
-                    text = { Text(text = label) },
-                    onClick = {
-                        expanded = false
-                        onOptionSelected(index)
-                    },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
-                )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (expanded) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                }
+            }
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                options.forEachIndexed { index, optionLabel ->
+                    DropdownMenuItem(
+                        text = { Text(text = optionLabel) },
+                        onClick = {
+                            expanded = false
+                            onOptionSelected(index)
+                        },
+                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                    )
+                }
             }
         }
     }

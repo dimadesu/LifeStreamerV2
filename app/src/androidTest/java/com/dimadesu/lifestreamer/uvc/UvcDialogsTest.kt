@@ -119,7 +119,7 @@ class UvcDialogsTest {
 
         composeTestRule.setContent {
             LifeStreamerTheme(darkTheme = false) {
-                Box(modifier = Modifier.height(140.dp)) {
+                Box(modifier = Modifier.height(90.dp)) {
                     VideoFormatDialogContent(
                         formats = formats,
                         initialSelection = VideoFormatSelection(1, 1920, 1080, 60),
