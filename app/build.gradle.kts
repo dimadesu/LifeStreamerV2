@@ -107,10 +107,9 @@ dependencies {
 
     implementation(libs.material)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.extensions)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
-    implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.datastore)
 
@@ -127,7 +126,6 @@ dependencies {
     implementation(libs.gson)
 
     implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.datasource.rtmp) {
         exclude(group = "io.antmedia", module = "rtmp-client")
     }
