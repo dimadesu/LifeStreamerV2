@@ -86,7 +86,6 @@ import io.github.thibaultbee.streampack.ui.views.PreviewView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.widget.Toast
-import androidx.core.view.children
 
 class PreviewFragment : Fragment() {
     private var previewContainer: FrameLayout? = null
@@ -132,6 +131,13 @@ class PreviewFragment : Fragment() {
                     Gravity.CENTER
                 )
             )
+            addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val widthChanged = (right - left) != (oldRight - oldLeft)
+                val heightChanged = (bottom - top) != (oldBottom - oldTop)
+                if (widthChanged || heightChanged) {
+                    updatePreviewTransform()
+                }
+            }
         }
         previewView = preview
         previewContainer = frameContainer
@@ -569,20 +575,32 @@ class PreviewFragment : Fragment() {
         lp.gravity = Gravity.CENTER
         preview.layoutParams = lp
 
-        // After the layout pass, scale the view down to fit the visible area
+        // After the layout pass (or immediately if already laid out), scale the view down to fit
+        updatePreviewTransform()
         container.post {
-            val availableWidth = container.width.toFloat()
-            val availableHeight = container.height.toFloat()
-            if (availableWidth > 0 && availableHeight > 0) {
-                val scale = kotlin.math.min(
-                    availableWidth / targetW.toFloat(),
-                    availableHeight / targetH.toFloat()
-                )
-                preview.pivotX = targetW / 2f
-                preview.pivotY = targetH / 2f
-                preview.scaleX = scale
-                preview.scaleY = scale
-            }
+            updatePreviewTransform()
+        }
+    }
+
+    private fun updatePreviewTransform() {
+        val preview = previewView ?: return
+        val container = previewContainer ?: return
+        val lp = preview.layoutParams as? FrameLayout.LayoutParams ?: return
+        val targetW = lp.width
+        val targetH = lp.height
+        if (targetW <= 0 || targetH <= 0) return
+
+        val availableWidth = container.width.toFloat()
+        val availableHeight = container.height.toFloat()
+        if (availableWidth > 0 && availableHeight > 0) {
+            val scale = kotlin.math.min(
+                availableWidth / targetW.toFloat(),
+                availableHeight / targetH.toFloat()
+            )
+            preview.pivotX = targetW / 2f
+            preview.pivotY = targetH / 2f
+            preview.scaleX = scale
+            preview.scaleY = scale
         }
     }
 
