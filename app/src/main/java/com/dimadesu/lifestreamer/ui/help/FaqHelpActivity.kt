@@ -3,6 +3,7 @@ package com.dimadesu.lifestreamer.ui.help
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
@@ -13,17 +14,18 @@ class FaqHelpActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             LifeStreamerTheme {
-                FaqHelpScreen()
+                HelpScreen(
+                    topBarTitle = "FAQ",
+                    pageTitleRes = R.string.activity_faq_help_text_01,
+                    blocks = listOf(
+                        HelpBlock.Heading(R.string.activity_faq_help_text_02),
+                        HelpBlock.Body(R.string.activity_faq_help_text_03),
+                        HelpBlock.Heading(R.string.activity_faq_help_text_04),
+                        HelpBlock.Body(R.string.activity_faq_help_text_05)
+                    ),
+                    onBackClick = { onBackPressedDispatcher.onBackPressed() }
+                )
             }
         }
-
-        // Enable back button in action bar
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "FAQ"
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        onBackPressedDispatcher.onBackPressed()
-        return true
     }
 }
