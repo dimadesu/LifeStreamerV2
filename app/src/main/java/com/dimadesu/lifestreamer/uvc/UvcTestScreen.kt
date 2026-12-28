@@ -34,11 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.appcompat.R as AppCompatR
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
@@ -77,10 +79,12 @@ fun UvcTestScreen(
                 title = {
                     Text(
                         text = "Configure USB Source",
+                        fontSize = 20.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
+                expandedHeight = dimensionResource(AppCompatR.dimen.abc_action_bar_default_height_material),
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
