@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -182,6 +183,7 @@ object UvcTestViews {
                         previewContent = {
                             AndroidView(
                                 factory = { previewView },
+                                modifier = Modifier.fillMaxWidth(),
                                 update = { view ->
                                     view.visibility =
                                         if (uiState.isCameraConnected) View.VISIBLE else View.INVISIBLE
