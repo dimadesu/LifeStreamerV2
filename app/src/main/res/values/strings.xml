@@ -456,4 +456,5 @@
     <string name="menu_uvc_test_text_01">Select Device</string>
     <string name="menu_uvc_test_text_02">Video Format</string>
     <string name="menu_uvc_test_text_03">Safely Eject</string>
+    <string name="menu_uvc_test_overflow">More options</string>
 </resources>
