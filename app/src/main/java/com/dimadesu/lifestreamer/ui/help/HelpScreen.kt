@@ -20,9 +20,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -65,7 +65,7 @@ fun HelpScreen(
     modifier: Modifier = Modifier
 ) {
     val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     Scaffold(
         modifier = modifier
@@ -75,7 +75,7 @@ fun HelpScreen(
         contentWindowInsets = safeInsets,
         topBar = {
             Column {
-                MediumTopAppBar(
+                TopAppBar(
                     title = {
                         Text(
                             text = stringResource(pageTitleRes),
