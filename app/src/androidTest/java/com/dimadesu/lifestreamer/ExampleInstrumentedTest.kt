@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.dimadesu.lifestreamer", appContext.packageName)
+        assertEquals("com.dimadesu.lifestreamer.v2", appContext.packageName)
     }
 }

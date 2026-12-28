@@ -1,28 +1,30 @@
 package com.dimadesu.lifestreamer.ui.help
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import com.dimadesu.lifestreamer.databinding.ActivityFaqHelpBinding
-import com.dimadesu.lifestreamer.ui.applySystemBarAndCutoutPadding
+import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
+import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
 class FaqHelpActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFaqHelpBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdgeForDarkBackground()
         super.onCreate(savedInstanceState)
-        binding = ActivityFaqHelpBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        binding.root.applySystemBarAndCutoutPadding()
-
-        // Enable back button in action bar
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "FAQ"
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        onBackPressedDispatcher.onBackPressed()
-        return true
+        setContent {
+            LifeStreamerTheme {
+                HelpScreen(
+                    pageTitleRes = R.string.activity_faq_help_text_01,
+                    blocks = listOf(
+                        HelpBlock.Heading(R.string.activity_faq_help_text_02),
+                        HelpBlock.Body(R.string.activity_faq_help_text_03),
+                        HelpBlock.Heading(R.string.activity_faq_help_text_04),
+                        HelpBlock.Body(R.string.activity_faq_help_text_05)
+                    ),
+                    onBackClick = { onBackPressedDispatcher.onBackPressed() }
+                )
+            }
+        }
     }
 }

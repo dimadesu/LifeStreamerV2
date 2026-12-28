@@ -1,28 +1,34 @@
 package com.dimadesu.lifestreamer.ui.help
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import com.dimadesu.lifestreamer.databinding.ActivityRtmpHelpBinding
-import com.dimadesu.lifestreamer.ui.applySystemBarAndCutoutPadding
+import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
+import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
 class RtmpHelpActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityRtmpHelpBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdgeForDarkBackground()
         super.onCreate(savedInstanceState)
-        binding = ActivityRtmpHelpBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        binding.root.applySystemBarAndCutoutPadding()
-
-        // Enable back button in action bar
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "RTMP Source Help"
-    }
-
-    override fun onSupportNavigateUp(): Boolean {
-        onBackPressedDispatcher.onBackPressed()
-        return true
+        setContent {
+            LifeStreamerTheme {
+                HelpScreen(
+                    pageTitleRes = R.string.activity_rtmp_help_text_01,
+                    blocks = listOf(
+                        HelpBlock.Heading(R.string.activity_rtmp_help_text_02),
+                        HelpBlock.Body(R.string.activity_rtmp_help_text_03),
+                        HelpBlock.Heading(R.string.activity_rtmp_help_text_04),
+                        HelpBlock.Body(R.string.activity_rtmp_help_text_05),
+                        HelpBlock.Heading(R.string.activity_rtmp_help_text_06),
+                        HelpBlock.Body(R.string.activity_rtmp_help_text_07),
+                        HelpBlock.Heading(R.string.activity_rtmp_help_text_08),
+                        HelpBlock.Body(R.string.activity_rtmp_help_text_09)
+                    ),
+                    onBackClick = { onBackPressedDispatcher.onBackPressed() }
+                )
+            }
+        }
     }
 }

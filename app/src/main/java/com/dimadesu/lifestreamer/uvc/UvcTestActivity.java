@@ -21,29 +21,21 @@ import android.content.pm.PackageManager;
 import com.serenegiant.usb.IButtonCallback;
 import com.serenegiant.usb.Size;
 import com.serenegiant.usb.USBMonitor;
-import com.dimadesu.lifestreamer.R;
-import com.dimadesu.lifestreamer.databinding.ActivityUvcTestBinding;
+import com.serenegiant.widget.AspectRatioTextureView;
 import com.dimadesu.lifestreamer.ui.WindowInsetsKt;
 
-import android.os.SystemClock;
 import android.util.Log;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.Toast;
-
-import java.io.File;
-import java.text.DecimalFormat;
-import java.util.Timer;
-import java.util.TimerTask;
 
 public class UvcTestActivity extends AppCompatActivity {
 
     private static final String TAG = UvcTestActivity.class.getSimpleName();
     private static final boolean DEBUG = true;
 
-    private ActivityUvcTestBinding mBinding;
+    private AspectRatioTextureView mPreviewView;
+    private UvcTestUiState mUiState;
 
     private static final int DEFAULT_WIDTH = 640;
     private static final int DEFAULT_HEIGHT = 480;
@@ -73,20 +65,20 @@ public class UvcTestActivity extends AppCompatActivity {
         WindowInsetsKt.enableEdgeToEdgeForDarkBackground(this);
         super.onCreate(savedInstanceState);
 
-        mBinding = ActivityUvcTestBinding.inflate(getLayoutInflater());
-        setContentView(mBinding.getRoot());
-        WindowInsetsKt.applySystemBarAndCutoutPadding(
-                mBinding.appBarLayout, true, true, true, false);
-        WindowInsetsKt.applySystemBarAndCutoutPadding(
-                mBinding.tvConnectUSBCameraTip, true, false, true, true);
-        WindowInsetsKt.applySystemBarAndCutoutPadding(
-                mBinding.tvVideoRecordTime, true, false, true, true);
+        mPreviewView = new AspectRatioTextureView(this);
+        mPreviewView.setVisibility(View.INVISIBLE);
+        mUiState = new UvcTestUiState(false);
 
-        setSupportActionBar(mBinding.toolbar);
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle("Configure USB Source");
-        }
+        View contentView = UvcTestViews.create(
+                this,
+                mPreviewView,
+                mUiState,
+                this::onSupportNavigateUp,
+                this::showDeviceListDialog,
+                this::showVideoFormatDialog,
+                this::safelyEject
+        );
+        setContentView(contentView);
 
         checkCameraHelper();
     }
@@ -156,41 +148,6 @@ public class UvcTestActivity extends AppCompatActivity {
         clearCameraHelper();
     }
 
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.menu_uvc_test, menu);
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-
-        if (id == R.id.action_device) {
-            showDeviceListDialog();
-        } else if (id == R.id.action_video_format) {
-            showVideoFormatDialog();
-        } else if (id == R.id.action_safely_eject) {
-            safelyEject();
-        }
-
-        return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        if (mIsCameraConnected) {
-            menu.findItem(R.id.action_video_format).setVisible(true);
-            menu.findItem(R.id.action_safely_eject).setVisible(true);
-        } else {
-            menu.findItem(R.id.action_video_format).setVisible(false);
-            menu.findItem(R.id.action_safely_eject).setVisible(false);
-        }
-        return super.onPrepareOptionsMenu(menu);
-    }
-
-
-
     private void showVideoFormatDialog() {
         if (mFormatDialog != null && mFormatDialog.isAdded()) {
             return;
@@ -251,8 +208,8 @@ public class UvcTestActivity extends AppCompatActivity {
     }
 
     private void initPreviewView() {
-        mBinding.viewMainPreview.setAspectRatio(mPreviewWidth, mPreviewHeight);
-        mBinding.viewMainPreview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+        mPreviewView.setAspectRatio(mPreviewWidth, mPreviewHeight);
+        mPreviewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
                 if (mCameraHelper != null) {
@@ -355,8 +312,8 @@ public class UvcTestActivity extends AppCompatActivity {
                 resizePreviewView(size);
             }
 
-            if (mBinding.viewMainPreview.getSurfaceTexture() != null) {
-                mCameraHelper.addSurface(mBinding.viewMainPreview.getSurfaceTexture(), false);
+            if (mPreviewView.getSurfaceTexture() != null) {
+                mCameraHelper.addSurface(mPreviewView.getSurfaceTexture(), false);
             }
 
             mIsCameraConnected = true;
@@ -367,8 +324,8 @@ public class UvcTestActivity extends AppCompatActivity {
         public void onCameraClose(UsbDevice device) {
             if (DEBUG) Log.v(TAG, "onCameraClose:device=" + device.getDeviceName());
 
-            if (mCameraHelper != null && mBinding.viewMainPreview.getSurfaceTexture() != null) {
-                mCameraHelper.removeSurface(mBinding.viewMainPreview.getSurfaceTexture());
+            if (mCameraHelper != null && mPreviewView.getSurfaceTexture() != null) {
+                mCameraHelper.removeSurface(mPreviewView.getSurfaceTexture());
             }
 
             mIsCameraConnected = false;
@@ -404,20 +361,12 @@ public class UvcTestActivity extends AppCompatActivity {
         mPreviewWidth = size.width;
         mPreviewHeight = size.height;
         // Set the aspect ratio of TextureView to match the aspect ratio of the camera
-        mBinding.viewMainPreview.setAspectRatio(mPreviewWidth, mPreviewHeight);
+        mPreviewView.setAspectRatio(mPreviewWidth, mPreviewHeight);
     }
 
     private void updateUIControls() {
         runOnUiThread(() -> {
-            if (mIsCameraConnected) {
-                mBinding.viewMainPreview.setVisibility(View.VISIBLE);
-                mBinding.tvConnectUSBCameraTip.setVisibility(View.GONE);
-            } else {
-                mBinding.viewMainPreview.setVisibility(View.GONE);
-                mBinding.tvConnectUSBCameraTip.setVisibility(View.VISIBLE);
-                mBinding.tvVideoRecordTime.setVisibility(View.GONE);
-            }
-            invalidateOptionsMenu();
+            mUiState.setCameraConnected(mIsCameraConnected);
         });
     }
 

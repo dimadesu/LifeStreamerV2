@@ -1,5 +1,6 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -8,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,11 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dimadesu.lifestreamer.R
+import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
 /**
  * Top-left controls: a Quit button and a Help dropdown with links to the help screens.
@@ -39,33 +41,34 @@ fun TopLeftControlsBar(
     var helpExpanded by rememberSaveable { mutableStateOf(false) }
     var showQuitConfirm by rememberSaveable { mutableStateOf(false) }
 
-    // Compose has no app MaterialTheme, so match the XML AppTheme's colorPrimary used by other dialogs
-    val dialogButtonColors = ButtonDefaults.textButtonColors(
-        contentColor = colorResource(R.color.colorPrimary)
-    )
-
     if (showQuitConfirm) {
-        AlertDialog(
-            onDismissRequest = { showQuitConfirm = false },
-            title = { Text(stringResource(R.string.action_quit)) },
-            text = { Text(stringResource(R.string.quit_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    colors = dialogButtonColors,
-                    onClick = {
-                        showQuitConfirm = false
-                        onQuit()
+        // Match DialogUtils' DayNight AppTheme used by other dialogs in the app
+        LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
+            val dialogButtonColors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.primary
+            )
+            AlertDialog(
+                onDismissRequest = { showQuitConfirm = false },
+                title = { Text(stringResource(R.string.action_quit)) },
+                text = { Text(stringResource(R.string.quit_confirm_message)) },
+                confirmButton = {
+                    TextButton(
+                        colors = dialogButtonColors,
+                        onClick = {
+                            showQuitConfirm = false
+                            onQuit()
+                        }
+                    ) {
+                        Text(stringResource(R.string.action_quit))
                     }
-                ) {
-                    Text(stringResource(R.string.action_quit))
+                },
+                dismissButton = {
+                    TextButton(colors = dialogButtonColors, onClick = { showQuitConfirm = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(colors = dialogButtonColors, onClick = { showQuitConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
+            )
+        }
     }
 
     Row(

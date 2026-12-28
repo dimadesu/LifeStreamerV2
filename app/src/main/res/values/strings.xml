@@ -8,6 +8,7 @@
     <string name="action_known_issues">Known issues and workarounds</string>
     <string name="action_quit">Quit</string>
     <string name="action_help">Help</string>
+    <string name="action_back">Back</string>
     <string name="quit_confirm_message">Quit the app? Any active stream will be stopped.</string>
     <string name="action_cancel">Cancel</string>
 
@@ -455,4 +456,5 @@
     <string name="menu_uvc_test_text_01">Select Device</string>
     <string name="menu_uvc_test_text_02">Video Format</string>
     <string name="menu_uvc_test_text_03">Safely Eject</string>
+    <string name="menu_uvc_test_overflow">More options</string>
 </resources>

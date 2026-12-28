@@ -41,14 +41,13 @@ import com.dimadesu.lifestreamer.ui.main.endpoint.EndpointDrawerController
 import com.dimadesu.lifestreamer.ui.main.video.VideoDrawerController
 import androidx.annotation.RequiresPermission
 import androidx.core.app.ActivityCompat
-import androidx.databinding.Bindable
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asLiveData
 import androidx.lifecycle.map
 import androidx.lifecycle.viewModelScope
-import com.dimadesu.lifestreamer.BR
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.camera.CameraNoiseReductionController
 import com.dimadesu.lifestreamer.camera.CameraStabilizationController
@@ -64,7 +63,6 @@ import com.dimadesu.lifestreamer.uvc.UvcSourceCoordinator
 import com.dimadesu.lifestreamer.uvc.UvcVideoSource
 import io.github.thibaultbee.streampack.core.elements.sources.IMediaProjectionSource
 import io.github.thibaultbee.streampack.core.elements.sources.video.mediaprojection.MediaProjectionVideoSourceFactory
-import com.dimadesu.lifestreamer.utils.ObservableViewModel
 import com.dimadesu.lifestreamer.utils.dataStore
 import com.dimadesu.lifestreamer.utils.isEmpty
 import com.dimadesu.lifestreamer.utils.setNextCameraId
@@ -143,7 +141,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class PreviewViewModel(private val application: Application) : ObservableViewModel() {
+class PreviewViewModel(private val application: Application) : ViewModel() {
     private val storageRepository = DataStoreRepository(application, application.dataStore)
     private val localRecordingConfigStateFlow = storageRepository.localRecordingConfigFlow.stateIn(
         viewModelScope,

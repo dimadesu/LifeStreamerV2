@@ -17,6 +17,8 @@ package com.dimadesu.lifestreamer.ui.main
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.rtmp.audio.MediaProjectionService
@@ -36,7 +38,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        setContentView(R.layout.main_activity)
+        setContentView(
+            FrameLayout(this).apply {
+                id = R.id.container
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+        )
 
         // Note: Permissions (Camera, Microphone, Notifications) are requested by PreviewFragment.
         // Bluetooth permissions are requested on-demand when user taps the BT mic toggle.
