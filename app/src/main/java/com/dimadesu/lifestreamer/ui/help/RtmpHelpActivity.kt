@@ -15,7 +15,6 @@ class RtmpHelpActivity : AppCompatActivity() {
         setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "RTMP Source Help",
                     pageTitleRes = R.string.activity_rtmp_help_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_rtmp_help_text_02),

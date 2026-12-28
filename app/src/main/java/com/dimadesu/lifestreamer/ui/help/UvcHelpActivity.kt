@@ -16,7 +16,6 @@ class UvcHelpActivity : AppCompatActivity() {
         setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "USB Source Help",
                     pageTitleRes = R.string.activity_uvc_help_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_uvc_help_text_02),

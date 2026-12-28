@@ -20,12 +20,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
+
+private val ScrolledHelpAppBarColor = Color(0xFF262626)
 
 /**
  * Content block rendered inside [HelpScreen].
@@ -55,24 +59,27 @@ sealed interface HelpBlock {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HelpScreen(
-    topBarTitle: String,
     @StringRes pageTitleRes: Int,
     blocks: List<HelpBlock>,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = safeInsets,
         topBar = {
             Column {
-                TopAppBar(
+                MediumTopAppBar(
                     title = {
                         Text(
-                            text = topBarTitle,
+                            text = stringResource(pageTitleRes),
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -87,10 +94,12 @@ fun HelpScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = ScrolledHelpAppBarColor,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
                         navigationIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
-                    windowInsets = safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    windowInsets = safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    scrollBehavior = scrollBehavior
                 )
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
@@ -103,22 +112,8 @@ fun HelpScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 48.dp)
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 48.dp)
         ) {
-            Text(
-                text = stringResource(pageTitleRes),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 33.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = true)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-            )
-
             blocks.forEach { block ->
                 when (block) {
                     is HelpBlock.Heading -> HelpSectionHeading(text = stringResource(block.textRes))
@@ -173,7 +168,6 @@ private fun HelpSectionBody(
 private fun HelpScreenPreview() {
     LifeStreamerTheme {
         HelpScreen(
-            topBarTitle = "FAQ",
             pageTitleRes = R.string.activity_faq_help_text_01,
             blocks = listOf(
                 HelpBlock.Heading(R.string.activity_faq_help_text_02),

@@ -15,7 +15,6 @@ class SrtHelpActivity : AppCompatActivity() {
         setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "SRT Source Help",
                     pageTitleRes = R.string.activity_srt_help_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_srt_help_text_02),

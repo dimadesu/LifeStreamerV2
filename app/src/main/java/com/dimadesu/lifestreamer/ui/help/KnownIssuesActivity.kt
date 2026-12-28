@@ -15,7 +15,6 @@ class KnownIssuesActivity : AppCompatActivity() {
         setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "Known issues and workarounds",
                     pageTitleRes = R.string.activity_known_issues_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_known_issues_text_02),

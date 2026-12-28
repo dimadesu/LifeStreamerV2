@@ -24,7 +24,6 @@ class HelpScreenTest {
         composeTestRule.setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "FAQ",
                     pageTitleRes = R.string.activity_faq_help_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_faq_help_text_02),
@@ -36,8 +35,6 @@ class HelpScreenTest {
                 )
             }
         }
-
-        composeTestRule.onNodeWithText("FAQ").assertIsDisplayed()
 
         listOf(
             R.string.activity_faq_help_text_01,
@@ -60,7 +57,6 @@ class HelpScreenTest {
         composeTestRule.setContent {
             LifeStreamerTheme {
                 HelpScreen(
-                    topBarTitle = "RTMP Source Help",
                     pageTitleRes = R.string.activity_rtmp_help_text_01,
                     blocks = listOf(
                         HelpBlock.Heading(R.string.activity_rtmp_help_text_02),
