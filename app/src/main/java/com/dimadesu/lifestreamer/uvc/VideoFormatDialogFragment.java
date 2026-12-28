@@ -28,13 +28,25 @@ public class VideoFormatDialogFragment extends DialogFragment {
 
     public VideoFormatDialogFragment(List<Format> formatList, Size size) {
         mFormatList = formatList;
-        mSize = size.clone();
+        mSize = size != null ? size.clone() : null;
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (mSize == null) {
+            setShowsDialog(false);
+            dismissAllowingStateLoss();
+        }
     }
 
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
+        if (mSize == null) {
+            return builder.create();
+        }
         View contentView = VideoFormatDialogViews.create(
                 builder.getContext(),
                 mFormatList,

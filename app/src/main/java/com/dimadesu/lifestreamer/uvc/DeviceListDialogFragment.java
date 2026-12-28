@@ -33,10 +33,22 @@ public class DeviceListDialogFragment extends DialogFragment {
         mUsbDevice = usbDevice;
     }
 
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (mCameraHelperWeak == null || mCameraHelperWeak.get() == null) {
+            setShowsDialog(false);
+            dismissAllowingStateLoss();
+        }
+    }
+
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
+        if (mCameraHelperWeak == null || mCameraHelperWeak.get() == null) {
+            return builder.create();
+        }
         List<UsbDevice> list = Collections.emptyList();
         if (mCameraHelperWeak != null && mCameraHelperWeak.get() != null) {
             List<UsbDevice> devices = mCameraHelperWeak.get().getDeviceList();
