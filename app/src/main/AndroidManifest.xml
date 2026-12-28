@@ -75,7 +75,8 @@
         <activity
             android:name=".uvc.UvcTestActivity"
             android:exported="false"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
 
         <!-- Camera streaming service for background streaming capability -->
         <service
