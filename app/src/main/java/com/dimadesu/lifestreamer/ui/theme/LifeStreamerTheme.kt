@@ -2,6 +2,7 @@ package com.dimadesu.lifestreamer.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
@@ -19,22 +20,39 @@ private val AppCompatDarkBackground = Color(0xFF303030)
 private val AppCompatDarkText = Color(0xB3FFFFFF)
 
 /**
- * Minimal Compose theme matching the existing XML color resources and dark
- * AppCompat window appearance for incremental XML-to-Compose migration.
+ * Minimal Compose theme matching the existing XML color resources.
+ *
+ * Defaults to [darkTheme] = `true` to match activities inheriting
+ * `Theme.AppCompat.NoActionBar`. Dialogs built via `DialogUtils` use
+ * `R.style.AppTheme` (`Theme.Material3.DayNight.NoActionBar`), so they pass
+ * `isSystemInDarkTheme()`.
  */
 @Composable
 fun LifeStreamerTheme(
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = darkColorScheme(
-        primary = colorResource(R.color.colorPrimary),
-        primaryContainer = colorResource(R.color.colorPrimaryDark),
-        secondary = colorResource(R.color.colorAccent),
-        background = AppCompatDarkBackground,
-        onBackground = AppCompatDarkText,
-        surface = AppCompatDarkBackground,
-        onSurface = AppCompatDarkText
-    )
+    val primary = colorResource(R.color.colorPrimary)
+    val primaryContainer = colorResource(R.color.colorPrimaryDark)
+    val secondary = colorResource(R.color.colorAccent)
+
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            primary = primary,
+            primaryContainer = primaryContainer,
+            secondary = secondary,
+            background = AppCompatDarkBackground,
+            onBackground = AppCompatDarkText,
+            surface = AppCompatDarkBackground,
+            onSurface = AppCompatDarkText
+        )
+    } else {
+        lightColorScheme(
+            primary = primary,
+            primaryContainer = primaryContainer,
+            secondary = secondary
+        )
+    }
 
     MaterialTheme(
         colorScheme = colorScheme,
