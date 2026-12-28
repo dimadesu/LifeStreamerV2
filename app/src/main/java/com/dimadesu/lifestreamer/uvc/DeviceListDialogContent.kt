@@ -1,8 +1,5 @@
 package com.dimadesu.lifestreamer.uvc
 
-import android.content.Context
-import android.hardware.usb.UsbDevice
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,14 +10,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
-import java.util.function.Consumer
 
 /**
  * Display model for a single USB device row inside [DeviceListDialogContent].
@@ -53,7 +50,8 @@ fun DeviceListDialogContent(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = UvcDialogHorizontalPadding, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -66,7 +64,6 @@ fun DeviceListDialogContent(
         LazyColumn(
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(max = 360.dp)
                 .padding(horizontal = 10.dp)
         ) {
             itemsIndexed(devices) { index, device ->
@@ -92,7 +89,7 @@ private fun DeviceListRow(
                 role = Role.RadioButton,
                 onClick = onClick
             )
-            .padding(vertical = 10.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
@@ -120,35 +117,25 @@ private fun DeviceListRow(
 }
 
 /**
- * Java interop helper used by [DeviceListDialogFragment].
+ * Full device list dialog (shared [UvcDialogSurface] look).
  */
-object DeviceListDialogViews {
-    @JvmStatic
-    fun create(
-        context: Context,
-        devices: List<UsbDevice>,
-        selectedDevice: UsbDevice?,
-        onDeviceSelect: Consumer<UsbDevice>
-    ): ComposeView {
-        val items = devices.map { device ->
-            DeviceListItem(
-                title = device.productName ?: device.manufacturerName.orEmpty(),
-                subtitle = device.deviceName,
-                isSelected = device == selectedDevice
-            )
-        }
-        return ComposeView(context).apply {
-            setContent {
-                LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
-                    DeviceListDialogContent(
-                        devices = items,
-                        onDeviceClick = { index ->
-                            onDeviceSelect.accept(devices[index])
-                        }
-                    )
-                }
-            }
-        }
+@Composable
+fun DeviceListDialog(
+    devices: List<DeviceListItem>,
+    onDeviceClick: (Int) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    UvcDialogSurface(
+        title = stringResource(R.string.menu_uvc_test_text_01),
+        onDismiss = onCancel,
+        modifier = modifier
+    ) { contentModifier ->
+        DeviceListDialogContent(
+            devices = devices,
+            onDeviceClick = onDeviceClick,
+            modifier = contentModifier
+        )
     }
 }
 
@@ -173,6 +160,33 @@ private fun DeviceListDialogEmptyPreview() {
         DeviceListDialogContent(
             devices = emptyList(),
             onDeviceClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun DeviceListDialogPreview() {
+    LifeStreamerTheme(darkTheme = false) {
+        DeviceListDialog(
+            devices = listOf(
+                DeviceListItem("Osmo Action 4", "/dev/bus/usb/001/002", isSelected = true),
+                DeviceListItem("Cam Link 4K", "/dev/bus/usb/001/003", isSelected = false)
+            ),
+            onDeviceClick = {},
+            onCancel = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 640, heightDp = 300)
+@Composable
+private fun DeviceListDialogLandscapeDarkPreview() {
+    LifeStreamerTheme(darkTheme = true) {
+        DeviceListDialog(
+            devices = List(5) { DeviceListItem("Camera $it", "/dev/bus/usb/001/00$it", isSelected = it == 0) },
+            onDeviceClick = {},
+            onCancel = {}
         )
     }
 }
