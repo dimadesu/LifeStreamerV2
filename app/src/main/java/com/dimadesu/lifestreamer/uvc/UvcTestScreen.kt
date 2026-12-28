@@ -20,6 +20,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,8 +43,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.appcompat.R as AppCompatR
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
-
-private val UvcTestAppBarColor = Color(0xFF212121)
 
 /**
  * Compose migration of `res/layout/activity_uvc_test.xml` and `res/menu/menu_uvc_test.xml`.
@@ -128,10 +127,10 @@ fun UvcTestScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = UvcTestAppBarColor,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 windowInsets = safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )

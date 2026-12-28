@@ -40,6 +40,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -649,9 +650,8 @@ private fun <T> CameraDropdownRow(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier
-                    .background(Color(0xFF242426))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(12.dp)
             ) {
                 DrawerFontScale {
                     options.forEach { (optionId, optionName) ->
@@ -660,7 +660,7 @@ private fun <T> CameraDropdownRow(
                             text = {
                                 Text(
                                     text = optionName,
-                                    color = if (isSelected) Color(0xFF4CAF50) else Color.White,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     fontSize = 13.sp
                                 )
@@ -670,7 +670,7 @@ private fun <T> CameraDropdownRow(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = Color(0xFF4CAF50),
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
