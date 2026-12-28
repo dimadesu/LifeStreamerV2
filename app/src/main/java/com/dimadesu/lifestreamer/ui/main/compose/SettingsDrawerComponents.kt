@@ -40,6 +40,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
@@ -119,12 +121,21 @@ internal fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
  * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
  * so scaling the font scale of the local density grows them together while
  * still respecting the user's system font size.
+ *
+ * Also clears inherited fixed [TextStyle.lineHeight] / [TextStyle.letterSpacing]
+ * (such as Material3's 24.sp `bodyLarge` default from `MaterialTheme`) so compact
+ * 10–13.sp drawer rows use natural font metrics unless they set an explicit `lineHeight`.
  */
 @Composable
 fun DrawerFontScale(content: @Composable () -> Unit) {
     val density = LocalDensity.current
+    val compactTextStyle = LocalTextStyle.current.copy(
+        lineHeight = TextUnit.Unspecified,
+        letterSpacing = TextUnit.Unspecified
+    )
     CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale * DRAWER_FONT_SCALE)
+        LocalDensity provides Density(density.density, density.fontScale * DRAWER_FONT_SCALE),
+        LocalTextStyle provides compactTextStyle
     ) {
         content()
     }
