@@ -5,7 +5,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +169,59 @@ fun VideoFormatDialogContent(
     }
 }
 
+/**
+ * Full dialog (title, content, buttons) rendered in Compose so the real dialog and the
+ * Android Studio preview are identical. The content scrolls only if it does not fit.
+ */
+@Composable
+fun VideoFormatDialog(
+    formats: List<VideoFormatOption>,
+    initialSelection: VideoFormatSelection,
+    onSelectionChange: (VideoFormatSelection) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
+                Text(
+                    text = "Video Format",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
+                )
+                VideoFormatDialogContent(
+                    formats = formats,
+                    initialSelection = initialSelection,
+                    onSelectionChange = onSelectionChange,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 16.dp, top = 8.dp)
+                ) {
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    TextButton(onClick = onConfirm) { Text("OK") }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FormatDropdownRow(
@@ -286,6 +343,45 @@ object VideoFormatDialogViews {
         }
     }
 
+    @JvmStatic
+    fun createDialogView(
+        context: Context,
+        formats: List<Format>?,
+        currentSize: Size,
+        onSizeChange: Consumer<Size>,
+        onConfirm: Runnable,
+        onCancel: Runnable
+    ): ComposeView {
+        val options = buildOptions(formats.orEmpty())
+        val initial = VideoFormatSelection(
+            type = currentSize.type,
+            width = currentSize.width,
+            height = currentSize.height,
+            fps = currentSize.fps
+        )
+        fun apply(selection: VideoFormatSelection) {
+            currentSize.type = selection.type
+            currentSize.width = selection.width
+            currentSize.height = selection.height
+            currentSize.fps = selection.fps
+            onSizeChange.accept(currentSize)
+        }
+        normalizeVideoFormatSelection(options, initial)?.let { apply(it) }
+        return ComposeView(context).apply {
+            setContent {
+                LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
+                    VideoFormatDialog(
+                        formats = options,
+                        initialSelection = initial,
+                        onSelectionChange = { apply(it) },
+                        onConfirm = { onConfirm.run() },
+                        onCancel = { onCancel.run() }
+                    )
+                }
+            }
+        }
+    }
+
     private fun buildOptions(formats: List<Format>): List<VideoFormatOption> {
         val result = LinkedHashMap<Int, Pair<String, LinkedHashMap<String, VideoResolutionOption>>>()
         for (format in formats) {
@@ -310,6 +406,50 @@ object VideoFormatDialogViews {
         }
     }
 }
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun VideoFormatDialogPreview() {
+    LifeStreamerTheme(darkTheme = false) {
+        VideoFormatDialog(
+            formats = previewFormats,
+            initialSelection = VideoFormatSelection(type = 1, width = 1920, height = 1080, fps = 30),
+            onSelectionChange = {},
+            onConfirm = {},
+            onCancel = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 640, heightDp = 300)
+@Composable
+private fun VideoFormatDialogLandscapePreview() {
+    LifeStreamerTheme(darkTheme = true) {
+        VideoFormatDialog(
+            formats = previewFormats,
+            initialSelection = VideoFormatSelection(type = 1, width = 1920, height = 1080, fps = 30),
+            onSelectionChange = {},
+            onConfirm = {},
+            onCancel = {}
+        )
+    }
+}
+
+private val previewFormats = listOf(
+    VideoFormatOption(
+        type = 1,
+        label = "MJPEG",
+        resolutions = listOf(
+            VideoResolutionOption(1920, 1080, listOf(60, 30)),
+            VideoResolutionOption(1280, 720, listOf(60, 30))
+        )
+    ),
+    VideoFormatOption(
+        type = 2,
+        label = "YUV",
+        resolutions = listOf(VideoResolutionOption(640, 480, listOf(30)))
+    )
+)
 
 @Preview(showBackground = true)
 @Composable

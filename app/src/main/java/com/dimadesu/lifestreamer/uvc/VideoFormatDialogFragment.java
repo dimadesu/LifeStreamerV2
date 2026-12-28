@@ -2,14 +2,18 @@ package com.dimadesu.lifestreamer.uvc;
 
 import android.app.Dialog;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDialog;
 import androidx.fragment.app.DialogFragment;
 
-import com.dimadesu.lifestreamer.utils.DialogUtils;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.dimadesu.lifestreamer.R;
 import com.serenegiant.usb.Format;
 import com.serenegiant.usb.Size;
 
@@ -43,41 +47,31 @@ public class VideoFormatDialogFragment extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
-        MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
+        AppCompatDialog dialog = new AppCompatDialog(requireActivity(), R.style.AppTheme);
         if (mSize == null) {
-            return builder.create();
+            return dialog;
         }
-        View contentView = VideoFormatDialogViews.create(
-                builder.getContext(),
+        View contentView = VideoFormatDialogViews.createDialogView(
+                dialog.getContext(),
                 mFormatList,
                 mSize,
-                size -> mSize = size
+                size -> mSize = size,
+                () -> {
+                    if (mOnVideoFormatSelectListener != null) {
+                        mOnVideoFormatSelectListener.onFormatSelect(mSize);
+                    }
+                    dismiss();
+                },
+                this::dismiss
         );
-
-        android.widget.TextView titleView = new android.widget.TextView(builder.getContext());
-        titleView.setText("Video Format");
-        titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
-        titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
-        android.util.TypedValue tv = new android.util.TypedValue();
-        if (builder.getContext().getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true)) {
-            titleView.setTextColor(androidx.core.content.ContextCompat.getColor(builder.getContext(), tv.resourceId));
+        dialog.setContentView(contentView);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            // The Compose content draws its own rounded surface.
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-        float d = getResources().getDisplayMetrics().density;
-        titleView.setPadding((int) (24 * d), (int) (16 * d), (int) (24 * d), (int) (4 * d));
-        builder.setCustomTitle(titleView);
-        // Reduce top/bottom insets so the dialog can use more of the screen height and
-        // the content is visible without scrolling.
-        builder.setBackgroundInsetTop(0);
-        builder.setBackgroundInsetBottom(0);
-        builder.setView(contentView);
-        builder.setPositiveButton("OK", (dialog, which) -> {
-            if (mOnVideoFormatSelectListener != null) {
-                mOnVideoFormatSelectListener.onFormatSelect(mSize);
-            }
-            dismiss();
-        });
-        builder.setNegativeButton("Cancel", (dialog, which) -> dismiss());
-        return builder.create();
+        return dialog;
     }
 
     public void setOnVideoFormatSelectListener(OnVideoFormatSelectListener listener) {
