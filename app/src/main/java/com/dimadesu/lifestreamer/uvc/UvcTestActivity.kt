@@ -221,7 +221,7 @@ class UvcTestActivity : AppCompatActivity() {
         }
     }
 
-    fun attachNewDevice(device: UsbDevice) {
+    private fun attachNewDevice(device: UsbDevice) {
         if (usbDevice == null) {
             usbDevice = device
             selectDevice(device)
@@ -231,7 +231,7 @@ class UvcTestActivity : AppCompatActivity() {
     /**
      * In Android 9+, connecting to the UVC camera requires the CAMERA permission.
      */
-    protected fun selectDevice(device: UsbDevice) {
+    private fun selectDevice(device: UsbDevice) {
         if (DEBUG) Log.v(TAG, "selectDevice:device=" + device.deviceName)
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
