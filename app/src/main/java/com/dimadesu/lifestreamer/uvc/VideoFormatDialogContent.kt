@@ -1,8 +1,6 @@
 package com.dimadesu.lifestreamer.uvc
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,9 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 import com.serenegiant.usb.Format
-import com.serenegiant.usb.Size
 import com.serenegiant.usb.UVCCamera
-import java.util.function.Consumer
 
 data class VideoFormatSelection(
     val type: Int,
@@ -87,7 +82,7 @@ fun normalizeVideoFormatSelection(
 }
 
 /**
- * Compose migration of `res/layout/fragment_video_format.xml`.
+ * The format/resolution/frame-rate pickers (without title and buttons).
  */
 @Composable
 fun VideoFormatDialogContent(
@@ -272,110 +267,30 @@ private fun FormatDropdownRow(
 }
 
 /**
- * Java interop helper used by [VideoFormatDialogFragment].
+ * Groups the camera's supported [formats] into selectable format/resolution/frame-rate options.
+ * Only YUV and MJPEG formats are supported.
  */
-object VideoFormatDialogViews {
-    @JvmStatic
-    fun create(
-        context: Context,
-        formats: List<Format>?,
-        currentSize: Size,
-        onSizeChange: Consumer<Size>
-    ): ComposeView {
-        val options = buildOptions(formats.orEmpty())
-        val initial = VideoFormatSelection(
-            type = currentSize.type,
-            width = currentSize.width,
-            height = currentSize.height,
-            fps = currentSize.fps
-        )
-        normalizeVideoFormatSelection(options, initial)?.let { normalized ->
-            currentSize.type = normalized.type
-            currentSize.width = normalized.width
-            currentSize.height = normalized.height
-            currentSize.fps = normalized.fps
-            onSizeChange.accept(currentSize)
+fun buildVideoFormatOptions(formats: List<Format>): List<VideoFormatOption> {
+    val result = LinkedHashMap<Int, Pair<String, LinkedHashMap<String, VideoResolutionOption>>>()
+    for (format in formats) {
+        val (frameType, label) = when (format.type) {
+            UVCCamera.UVC_VS_FORMAT_UNCOMPRESSED -> UVCCamera.UVC_VS_FRAME_UNCOMPRESSED to "YUV"
+            UVCCamera.UVC_VS_FORMAT_MJPEG -> UVCCamera.UVC_VS_FRAME_MJPEG to "MJPEG"
+            else -> continue
         }
-        return ComposeView(context).apply {
-            setContent {
-                LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
-                    VideoFormatDialogContent(
-                        formats = options,
-                        initialSelection = initial,
-                        onSelectionChange = { updated ->
-                            currentSize.type = updated.type
-                            currentSize.width = updated.width
-                            currentSize.height = updated.height
-                            currentSize.fps = updated.fps
-                            onSizeChange.accept(currentSize)
-                        }
-                    )
-                }
-            }
+        val resMap = result.getOrPut(frameType) { label to LinkedHashMap() }.second
+        for (descriptor in format.frameDescriptors) {
+            val fpsList = descriptor.intervals.map { it.fps }
+            val res = VideoResolutionOption(descriptor.width, descriptor.height, fpsList)
+            resMap[res.label] = res
         }
     }
-
-    @JvmStatic
-    fun createDialogView(
-        context: Context,
-        formats: List<Format>?,
-        currentSize: Size,
-        onSizeChange: Consumer<Size>,
-        onConfirm: Runnable,
-        onCancel: Runnable
-    ): ComposeView {
-        val options = buildOptions(formats.orEmpty())
-        val initial = VideoFormatSelection(
-            type = currentSize.type,
-            width = currentSize.width,
-            height = currentSize.height,
-            fps = currentSize.fps
+    return result.map { (type, entry) ->
+        VideoFormatOption(
+            type = type,
+            label = entry.first,
+            resolutions = entry.second.values.toList()
         )
-        fun apply(selection: VideoFormatSelection) {
-            currentSize.type = selection.type
-            currentSize.width = selection.width
-            currentSize.height = selection.height
-            currentSize.fps = selection.fps
-            onSizeChange.accept(currentSize)
-        }
-        normalizeVideoFormatSelection(options, initial)?.let { apply(it) }
-        return ComposeView(context).apply {
-            setContent {
-                LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
-                    VideoFormatDialog(
-                        formats = options,
-                        initialSelection = initial,
-                        onSelectionChange = { apply(it) },
-                        onConfirm = { onConfirm.run() },
-                        onCancel = { onCancel.run() }
-                    )
-                }
-            }
-        }
-    }
-
-    private fun buildOptions(formats: List<Format>): List<VideoFormatOption> {
-        val result = LinkedHashMap<Int, Pair<String, LinkedHashMap<String, VideoResolutionOption>>>()
-        for (format in formats) {
-            val (frameType, label) = when (format.type) {
-                UVCCamera.UVC_VS_FORMAT_UNCOMPRESSED -> UVCCamera.UVC_VS_FRAME_UNCOMPRESSED to "YUV"
-                UVCCamera.UVC_VS_FORMAT_MJPEG -> UVCCamera.UVC_VS_FRAME_MJPEG to "MJPEG"
-                else -> continue
-            }
-            val resMap = result.getOrPut(frameType) { label to LinkedHashMap() }.second
-            for (descriptor in format.frameDescriptors) {
-                val fpsList = descriptor.intervals.map { it.fps }
-                val res = VideoResolutionOption(descriptor.width, descriptor.height, fpsList)
-                resMap[res.label] = res
-            }
-        }
-        return result.map { (type, entry) ->
-            VideoFormatOption(
-                type = type,
-                label = entry.first,
-                resolutions = entry.second.values.toList()
-            )
-        }
     }
 }
 

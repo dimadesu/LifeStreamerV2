@@ -12,11 +12,17 @@ import android.util.Log
 import android.view.TextureView
 import android.view.View
 import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
 import com.dimadesu.lifestreamer.ui.main.MainActivity
+import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 import com.google.gson.Gson
 import com.herohan.uvcapp.CameraHelper
 import com.herohan.uvcapp.ICameraHelper
@@ -28,7 +34,7 @@ import com.serenegiant.widget.AspectRatioTextureView
 class UvcTestActivity : AppCompatActivity() {
 
     private lateinit var previewView: AspectRatioTextureView
-    private lateinit var uiState: UvcTestUiState
+    private val viewModel: UvcTestViewModel by viewModels()
 
     /** Camera preview width. */
     private var previewWidth = DEFAULT_WIDTH
@@ -41,27 +47,43 @@ class UvcTestActivity : AppCompatActivity() {
     private var usbDevice: UsbDevice? = null
     private val stateCallback: ICameraHelper.StateCallback = MyCameraHelperCallback()
 
-    private var isCameraConnected = false
-
-    private var formatDialog: VideoFormatDialogFragment? = null
+    private var isCameraConnected: Boolean
+        get() = viewModel.isCameraConnected
+        set(value) {
+            viewModel.isCameraConnected = value
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdgeForDarkBackground()
         super.onCreate(savedInstanceState)
 
         previewView = AspectRatioTextureView(this).apply { visibility = View.INVISIBLE }
-        uiState = UvcTestUiState(false)
 
-        val contentView = UvcTestViews.create(
-            this,
-            previewView,
-            uiState,
-            { onSupportNavigateUp() },
-            { showDeviceListDialog() },
-            { showVideoFormatDialog() },
-            { safelyEject() }
-        )
-        setContentView(contentView)
+        setContent {
+            LifeStreamerTheme {
+                UvcTestScreen(
+                    isCameraConnected = viewModel.isCameraConnected,
+                    onBackClick = { onSupportNavigateUp() },
+                    onSelectDevice = { showDeviceListDialog() },
+                    onVideoFormat = { showVideoFormatDialog() },
+                    onSafelyEject = { safelyEject() },
+                    dialog = viewModel.dialog,
+                    onDismissDialog = viewModel::dismissDialog,
+                    onDeviceSelected = { selectDevice(it) },
+                    onVideoFormatConfirmed = { applyVideoFormat(it) },
+                    previewContent = {
+                        AndroidView(
+                            factory = { previewView },
+                            modifier = Modifier.fillMaxWidth(),
+                            update = { view ->
+                                view.visibility =
+                                    if (viewModel.isCameraConnected) View.VISIBLE else View.INVISIBLE
+                            }
+                        )
+                    }
+                )
+            }
+        }
 
         checkCameraHelper()
     }
@@ -118,34 +140,38 @@ class UvcTestActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         clearCameraHelper()
+        viewModel.onCameraReleased()
     }
 
     private fun showVideoFormatDialog() {
-        if (formatDialog?.isAdded == true) {
-            return
-        }
-
         val helper = cameraHelper ?: return
-        val dialog = VideoFormatDialogFragment(helper.supportedFormatList, helper.previewSize)
-        dialog.setOnVideoFormatSelectListener { size ->
-            val camera = cameraHelper
-            if (isCameraConnected && camera != null && !camera.isRecording) {
-                camera.stopPreview()
-                camera.setPreviewSize(size)
-                camera.startPreview()
-                resizePreviewView(size)
-                // save selected preview size
-                setSavedPreviewSize(size)
-            }
-        }
-        formatDialog = dialog
-        dialog.show(supportFragmentManager, "video_format")
+        val size = helper.previewSize ?: return
+        val formats = buildVideoFormatOptions(helper.supportedFormatList.orEmpty())
+        val current = VideoFormatSelection(size.type, size.width, size.height, size.fps)
+        val initial = normalizeVideoFormatSelection(formats, current) ?: current
+        viewModel.showDialog(UvcDialogState.VideoFormat(formats, initial))
+    }
+
+    private fun applyVideoFormat(selection: VideoFormatSelection) {
+        val camera = cameraHelper ?: return
+        if (!isCameraConnected || camera.isRecording) return
+        val size = camera.previewSize?.clone() ?: return
+        size.type = selection.type
+        size.width = selection.width
+        size.height = selection.height
+        size.fps = selection.fps
+
+        camera.stopPreview()
+        camera.setPreviewSize(size)
+        camera.startPreview()
+        resizePreviewView(size)
+        // save selected preview size
+        setSavedPreviewSize(size)
     }
 
     private fun showDeviceListDialog() {
-        val dialogFragment = DeviceListDialogFragment(cameraHelper, usbDevice)
-        dialogFragment.setOnDeviceItemSelectListener { device -> selectDevice(device) }
-        dialogFragment.show(supportFragmentManager, "device_list")
+        val devices = cameraHelper?.deviceList.orEmpty()
+        viewModel.showDialog(UvcDialogState.DeviceList(devices, usbDevice))
     }
 
     private fun safelyEject() {
@@ -305,7 +331,8 @@ class UvcTestActivity : AppCompatActivity() {
     }
 
     private fun updateUIControls() {
-        runOnUiThread { uiState.isCameraConnected = isCameraConnected }
+        // State is Compose snapshot state, safe to update from any thread.
+        viewModel.isCameraConnected = isCameraConnected
     }
 
     private fun getSavedPreviewSize(): Size? {

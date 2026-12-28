@@ -1,7 +1,6 @@
 package com.dimadesu.lifestreamer.uvc
 
-import android.content.Context
-import android.view.View
+import android.hardware.usb.UsbDevice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,25 +32,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.appcompat.R as AppCompatR
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
 private val UvcTestAppBarColor = Color(0xFF212121)
-
-/**
- * State holder bridged between [UvcTestActivity] (Java) and [UvcTestScreen] (Compose).
- */
-class UvcTestUiState(initialCameraConnected: Boolean = false) {
-    var isCameraConnected by mutableStateOf(initialCameraConnected)
-}
 
 /**
  * Compose migration of `res/layout/activity_uvc_test.xml` and `res/menu/menu_uvc_test.xml`.
@@ -65,6 +57,10 @@ fun UvcTestScreen(
     onVideoFormat: () -> Unit,
     onSafelyEject: () -> Unit,
     modifier: Modifier = Modifier,
+    dialog: UvcDialogState = UvcDialogState.None,
+    onDismissDialog: () -> Unit = {},
+    onDeviceSelected: (UsbDevice) -> Unit = {},
+    onVideoFormatConfirmed: (VideoFormatSelection) -> Unit = {},
     previewContent: @Composable () -> Unit = {}
 ) {
     val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -159,46 +155,13 @@ fun UvcTestScreen(
             }
         }
     }
-}
 
-/**
- * Java interop helper used by [UvcTestActivity].
- */
-object UvcTestViews {
-    @JvmStatic
-    fun create(
-        context: Context,
-        previewView: View,
-        uiState: UvcTestUiState,
-        onBackClick: Runnable,
-        onSelectDevice: Runnable,
-        onVideoFormat: Runnable,
-        onSafelyEject: Runnable
-    ): ComposeView {
-        return ComposeView(context).apply {
-            setContent {
-                LifeStreamerTheme {
-                    UvcTestScreen(
-                        isCameraConnected = uiState.isCameraConnected,
-                        onBackClick = { onBackClick.run() },
-                        onSelectDevice = { onSelectDevice.run() },
-                        onVideoFormat = { onVideoFormat.run() },
-                        onSafelyEject = { onSafelyEject.run() },
-                        previewContent = {
-                            AndroidView(
-                                factory = { previewView },
-                                modifier = Modifier.fillMaxWidth(),
-                                update = { view ->
-                                    view.visibility =
-                                        if (uiState.isCameraConnected) View.VISIBLE else View.INVISIBLE
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-        }
-    }
+    UvcTestDialogs(
+        dialog = dialog,
+        onDismiss = onDismissDialog,
+        onDeviceSelected = onDeviceSelected,
+        onVideoFormatConfirmed = onVideoFormatConfirmed
+    )
 }
 
 @Preview(showBackground = true, widthDp = 412, heightDp = 915)
@@ -212,5 +175,48 @@ private fun UvcTestScreenPreview() {
             onVideoFormat = {},
             onSafelyEject = {}
         )
+    }
+}
+
+@Composable
+private fun UvcTestDialogs(
+    dialog: UvcDialogState,
+    onDismiss: () -> Unit,
+    onDeviceSelected: (UsbDevice) -> Unit,
+    onVideoFormatConfirmed: (VideoFormatSelection) -> Unit
+) {
+    val properties = DialogProperties(usePlatformDefaultWidth = false)
+    when (dialog) {
+        UvcDialogState.None -> Unit
+        is UvcDialogState.DeviceList -> Dialog(onDismissRequest = onDismiss, properties = properties) {
+            val items = dialog.devices.map { device ->
+                DeviceListItem(
+                    title = device.productName ?: device.manufacturerName.orEmpty(),
+                    subtitle = device.deviceName,
+                    isSelected = device == dialog.selected
+                )
+            }
+            DeviceListDialog(
+                devices = items,
+                onDeviceClick = { index ->
+                    onDeviceSelected(dialog.devices[index])
+                    onDismiss()
+                },
+                onCancel = onDismiss
+            )
+        }
+        is UvcDialogState.VideoFormat -> Dialog(onDismissRequest = onDismiss, properties = properties) {
+            var selection by remember(dialog) { mutableStateOf(dialog.initialSelection) }
+            VideoFormatDialog(
+                formats = dialog.formats,
+                initialSelection = dialog.initialSelection,
+                onSelectionChange = { selection = it },
+                onConfirm = {
+                    onVideoFormatConfirmed(selection)
+                    onDismiss()
+                },
+                onCancel = onDismiss
+            )
+        }
     }
 }

@@ -1,8 +1,5 @@
 package com.dimadesu.lifestreamer.uvc
 
-import android.content.Context
-import android.hardware.usb.UsbDevice
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
-import java.util.function.Consumer
 
 /**
  * Display model for a single USB device row inside [DeviceListDialogContent].
@@ -141,39 +136,6 @@ fun DeviceListDialog(
             onDeviceClick = onDeviceClick,
             modifier = contentModifier
         )
-    }
-}
-
-/**
- * Java interop helper used by [DeviceListDialogFragment].
- */
-object DeviceListDialogViews {
-    @JvmStatic
-    fun createDialogView(
-        context: Context,
-        devices: List<UsbDevice>,
-        selectedDevice: UsbDevice?,
-        onDeviceSelect: Consumer<UsbDevice>,
-        onCancel: Runnable
-    ): ComposeView {
-        val items = devices.map { device ->
-            DeviceListItem(
-                title = device.productName ?: device.manufacturerName.orEmpty(),
-                subtitle = device.deviceName,
-                isSelected = device == selectedDevice
-            )
-        }
-        return ComposeView(context).apply {
-            setContent {
-                LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
-                    DeviceListDialog(
-                        devices = items,
-                        onDeviceClick = { index -> onDeviceSelect.accept(devices[index]) },
-                        onCancel = { onCancel.run() }
-                    )
-                }
-            }
-        }
     }
 }
 
