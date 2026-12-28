@@ -5,10 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,7 +113,7 @@ fun VideoFormatDialogContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 0.dp)
+            .padding(horizontal = UvcDialogHorizontalPadding)
     ) {
         FormatDropdownRow(
             label = stringResource(R.string.fragment_video_format_text_01),
@@ -182,43 +178,19 @@ fun VideoFormatDialog(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
+    UvcDialogSurface(
+        title = "Video Format",
+        onDismiss = onCancel,
+        confirmText = "OK",
+        onConfirm = onConfirm,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
-                Text(
-                    text = "Video Format",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
-                )
-                VideoFormatDialogContent(
-                    formats = formats,
-                    initialSelection = initialSelection,
-                    onSelectionChange = onSelectionChange,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 24.dp, end = 16.dp, top = 8.dp)
-                ) {
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                    TextButton(onClick = onConfirm) { Text("OK") }
-                }
-            }
-        }
+    ) { contentModifier ->
+        VideoFormatDialogContent(
+            formats = formats,
+            initialSelection = initialSelection,
+            onSelectionChange = onSelectionChange,
+            modifier = contentModifier
+        )
     }
 }
 

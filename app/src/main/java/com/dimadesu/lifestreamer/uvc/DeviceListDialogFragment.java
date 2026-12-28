@@ -3,14 +3,18 @@ package com.dimadesu.lifestreamer.uvc;
 import android.app.Dialog;
 import android.hardware.usb.UsbDevice;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDialog;
 import androidx.fragment.app.DialogFragment;
 
-import com.dimadesu.lifestreamer.utils.DialogUtils;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.dimadesu.lifestreamer.R;
 import com.herohan.uvcapp.ICameraHelper;
 
 import java.lang.ref.WeakReference;
@@ -45,20 +49,18 @@ public class DeviceListDialogFragment extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
-        MaterialAlertDialogBuilder builder = DialogUtils.materialDialogBuilder(requireActivity());
+        AppCompatDialog dialog = new AppCompatDialog(requireActivity(), R.style.AppTheme);
         if (mCameraHelperWeak == null || mCameraHelperWeak.get() == null) {
-            return builder.create();
+            return dialog;
         }
         List<UsbDevice> list = Collections.emptyList();
-        if (mCameraHelperWeak != null && mCameraHelperWeak.get() != null) {
-            List<UsbDevice> devices = mCameraHelperWeak.get().getDeviceList();
-            if (devices != null) {
-                list = devices;
-            }
+        List<UsbDevice> devices = mCameraHelperWeak.get().getDeviceList();
+        if (devices != null) {
+            list = devices;
         }
 
-        View contentView = DeviceListDialogViews.create(
-                builder.getContext(),
+        View contentView = DeviceListDialogViews.createDialogView(
+                dialog.getContext(),
                 list,
                 mUsbDevice,
                 device -> {
@@ -66,13 +68,17 @@ public class DeviceListDialogFragment extends DialogFragment {
                         mOnDeviceItemSelectListener.onItemSelect(device);
                     }
                     dismiss();
-                }
+                },
+                this::dismiss
         );
-
-        builder.setTitle("Select Device");
-        builder.setView(contentView);
-        builder.setNegativeButton("Cancel", (dialog, which) -> dismiss());
-        return builder.create();
+        dialog.setContentView(contentView);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            // The Compose content draws its own rounded surface.
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        return dialog;
     }
 
     public void setOnDeviceItemSelectListener(OnDeviceItemSelectListener listener) {
