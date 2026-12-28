@@ -104,7 +104,7 @@ fun VideoFormatDialogContent(
     val frameRates = selectedResolution?.frameRates.orEmpty()
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
@@ -228,7 +228,7 @@ private fun FormatDropdownRow(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
             ) {
                 Row(
