@@ -74,6 +74,7 @@ import com.dimadesu.lifestreamer.ui.help.KnownIssuesActivity
 import com.dimadesu.lifestreamer.ui.help.RtmpHelpActivity
 import com.dimadesu.lifestreamer.ui.help.SrtHelpActivity
 import com.dimadesu.lifestreamer.ui.help.UvcHelpActivity
+import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 import com.dimadesu.lifestreamer.utils.DialogUtils
 import com.dimadesu.lifestreamer.utils.PermissionManager
 import com.dimadesu.lifestreamer.utils.NetworkUtils
@@ -139,107 +140,109 @@ class PreviewFragment : Fragment() {
             keepScreenOn = true
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val sourceStatus by previewViewModel.sourceStatusLiveData.observeAsState()
-                val reconnectionStatus by previewViewModel.reconnectionStatusLiveData.observeAsState()
+                LifeStreamerTheme {
+                    val sourceStatus by previewViewModel.sourceStatusLiveData.observeAsState()
+                    val reconnectionStatus by previewViewModel.reconnectionStatusLiveData.observeAsState()
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFF1E1E1E))
-                ) {
-                    AndroidView(
-                        factory = { frameContainer },
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    StatusOverlay(
-                        sourceStatus = sourceStatus,
-                        reconnectionStatus = reconnectionStatus
-                    )
-
-                    TopLeftControlsBar(
-                        onQuit = { (requireActivity() as? MainActivity)?.exitApp() },
-                        onRtmpHelp = { startActivity(Intent(requireContext(), RtmpHelpActivity::class.java)) },
-                        onSrtHelp = { startActivity(Intent(requireContext(), SrtHelpActivity::class.java)) },
-                        onUvcHelp = { startActivity(Intent(requireContext(), UvcHelpActivity::class.java)) },
-                        onKnownIssues = { startActivity(Intent(requireContext(), KnownIssuesActivity::class.java)) },
-                        onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) },
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .safeDrawingPadding()
-                            .padding(10.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .fillMaxHeight()
-                            .safeDrawingPadding(),
-                        horizontalAlignment = Alignment.End
+                            .fillMaxSize()
+                            .background(Color(0xFF1E1E1E))
                     ) {
-                        TopRightControlsBar(
-                            viewModel = previewViewModel,
-                            modifier = Modifier.padding(end = 20.dp)
+                        AndroidView(
+                            factory = { frameContainer },
+                            modifier = Modifier.fillMaxSize()
                         )
-                        SourceControlsBar(
-                            viewModel = previewViewModel,
-                            onSelectCamera = { cameraId ->
-                                previewViewModel.selectCamera(cameraId)
-                            },
-                            onToggleRtmpSource = { rtmpIndex ->
-                                toggleVideoSourceWithExplanation(rtmpIndex = rtmpIndex)
-                            },
-                            onToggleUvc = {
-                                previewViewModel.toggleUvcSource()
-                            },
-                            onLaunchUvcTest = {
-                                val intent = Intent(requireContext(), com.dimadesu.lifestreamer.uvc.UvcTestActivity::class.java)
-                                startActivity(intent)
-                            },
-                            onToggleScreen = {
-                                previewViewModel.toggleScreenSource(mediaProjectionLauncher)
-                            },
-                            onToggleMonitorAudio = {
-                                previewViewModel.toggleMonitorAudio()
-                            },
-                            onToggleBluetoothMic = {
-                                previewViewModel.setUseBluetoothMic(!(previewViewModel.useBluetoothMic.value ?: false))
-                            },
-                            onToggleSystemAudio = {
-                                val isTurningOn = previewViewModel.useSystemAudioForCameraLiveData.value != true
-                                if (isTurningOn && !previewViewModel.sysAudioExplanationShown) {
-                                    if (childFragmentManager.findFragmentByTag(ExplanationDialogFragment.SYS_AUDIO_TAG) == null) {
-                                        ExplanationDialogFragment.newInstance(
-                                            R.string.audio_out_explanation_title,
-                                            R.string.audio_out_explanation_message,
-                                            ExplanationDialogFragment.SYS_AUDIO_TAG
-                                        ).show(childFragmentManager, ExplanationDialogFragment.SYS_AUDIO_TAG)
-                                    }
-                                } else {
-                                    previewViewModel.toggleSystemAudioForCamera(mediaProjectionLauncher)
-                                }
-                            },
-                            onToggleAudioDebug = {
-                                previewViewModel.audioDrawer.toggleDrawer()
-                            },
-                            onToggleSrtlaStats = {
-                                previewViewModel.toggleSrtlaStats()
-                            },
-                            onToggleLive = {
-                                toggleLiveStream()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 16.dp)
-                        )
-                    }
 
-                    SrtlaStatsBottomDrawer(viewModel = previewViewModel)
-                    CameraControlsBottomDrawer(viewModel = previewViewModel)
-                    RtmpSettingsBottomDrawer(viewModel = previewViewModel)
-                    AudioSourceBottomDrawer(viewModel = previewViewModel)
-                    VideoSettingsBottomDrawer(viewModel = previewViewModel)
-                    EndpointSettingsBottomDrawer(viewModel = previewViewModel)
+                        StatusOverlay(
+                            sourceStatus = sourceStatus,
+                            reconnectionStatus = reconnectionStatus
+                        )
+
+                        TopLeftControlsBar(
+                            onQuit = { (requireActivity() as? MainActivity)?.exitApp() },
+                            onRtmpHelp = { startActivity(Intent(requireContext(), RtmpHelpActivity::class.java)) },
+                            onSrtHelp = { startActivity(Intent(requireContext(), SrtHelpActivity::class.java)) },
+                            onUvcHelp = { startActivity(Intent(requireContext(), UvcHelpActivity::class.java)) },
+                            onKnownIssues = { startActivity(Intent(requireContext(), KnownIssuesActivity::class.java)) },
+                            onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .safeDrawingPadding()
+                                .padding(10.dp)
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .fillMaxHeight()
+                                .safeDrawingPadding(),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            TopRightControlsBar(
+                                viewModel = previewViewModel,
+                                modifier = Modifier.padding(end = 20.dp)
+                            )
+                            SourceControlsBar(
+                                viewModel = previewViewModel,
+                                onSelectCamera = { cameraId ->
+                                    previewViewModel.selectCamera(cameraId)
+                                },
+                                onToggleRtmpSource = { rtmpIndex ->
+                                    toggleVideoSourceWithExplanation(rtmpIndex = rtmpIndex)
+                                },
+                                onToggleUvc = {
+                                    previewViewModel.toggleUvcSource()
+                                },
+                                onLaunchUvcTest = {
+                                    val intent = Intent(requireContext(), com.dimadesu.lifestreamer.uvc.UvcTestActivity::class.java)
+                                    startActivity(intent)
+                                },
+                                onToggleScreen = {
+                                    previewViewModel.toggleScreenSource(mediaProjectionLauncher)
+                                },
+                                onToggleMonitorAudio = {
+                                    previewViewModel.toggleMonitorAudio()
+                                },
+                                onToggleBluetoothMic = {
+                                    previewViewModel.setUseBluetoothMic(!(previewViewModel.useBluetoothMic.value ?: false))
+                                },
+                                onToggleSystemAudio = {
+                                    val isTurningOn = previewViewModel.useSystemAudioForCameraLiveData.value != true
+                                    if (isTurningOn && !previewViewModel.sysAudioExplanationShown) {
+                                        if (childFragmentManager.findFragmentByTag(ExplanationDialogFragment.SYS_AUDIO_TAG) == null) {
+                                            ExplanationDialogFragment.newInstance(
+                                                R.string.audio_out_explanation_title,
+                                                R.string.audio_out_explanation_message,
+                                                ExplanationDialogFragment.SYS_AUDIO_TAG
+                                            ).show(childFragmentManager, ExplanationDialogFragment.SYS_AUDIO_TAG)
+                                        }
+                                    } else {
+                                        previewViewModel.toggleSystemAudioForCamera(mediaProjectionLauncher)
+                                    }
+                                },
+                                onToggleAudioDebug = {
+                                    previewViewModel.audioDrawer.toggleDrawer()
+                                },
+                                onToggleSrtlaStats = {
+                                    previewViewModel.toggleSrtlaStats()
+                                },
+                                onToggleLive = {
+                                    toggleLiveStream()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 16.dp)
+                            )
+                        }
+
+                        SrtlaStatsBottomDrawer(viewModel = previewViewModel)
+                        CameraControlsBottomDrawer(viewModel = previewViewModel)
+                        RtmpSettingsBottomDrawer(viewModel = previewViewModel)
+                        AudioSourceBottomDrawer(viewModel = previewViewModel)
+                        VideoSettingsBottomDrawer(viewModel = previewViewModel)
+                        EndpointSettingsBottomDrawer(viewModel = previewViewModel)
+                    }
                 }
             }
         }
