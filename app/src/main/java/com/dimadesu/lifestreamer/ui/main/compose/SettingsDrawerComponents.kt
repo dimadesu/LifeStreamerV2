@@ -312,8 +312,11 @@ fun SettingsSwitchRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
                     checkedTrackColor = Color(0xFF4CAF50),
-                    checkedThumbColor = Color.White
+                    uncheckedThumbColor = Color(0xFFAAAAAA),
+                    uncheckedTrackColor = Color(0x33FFFFFF),
+                    uncheckedBorderColor = Color(0x44FFFFFF)
                 )
             )
         }
