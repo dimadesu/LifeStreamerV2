@@ -65,6 +65,10 @@ public class VideoFormatDialogFragment extends DialogFragment {
         float d = getResources().getDisplayMetrics().density;
         titleView.setPadding((int) (24 * d), (int) (16 * d), (int) (24 * d), (int) (4 * d));
         builder.setCustomTitle(titleView);
+        // Reduce top/bottom insets so the dialog can use more of the screen height and
+        // the content is visible without scrolling.
+        builder.setBackgroundInsetTop(0);
+        builder.setBackgroundInsetBottom(0);
         builder.setView(contentView);
         builder.setPositiveButton("OK", (dialog, which) -> {
             if (mOnVideoFormatSelectListener != null) {
