@@ -27,23 +27,36 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresPermission
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.dimadesu.lifestreamer.ApplicationConstants
 import com.dimadesu.lifestreamer.R
-import com.dimadesu.lifestreamer.databinding.MainFragmentBinding
 import com.dimadesu.lifestreamer.models.StreamOrientation
 import com.dimadesu.lifestreamer.models.StreamStatus
 import com.dimadesu.lifestreamer.ui.main.compose.CameraControlsBottomDrawer
@@ -53,6 +66,7 @@ import com.dimadesu.lifestreamer.ui.main.endpoint.EndpointSettingsBottomDrawer
 import com.dimadesu.lifestreamer.ui.main.video.VideoSettingsBottomDrawer
 import com.dimadesu.lifestreamer.ui.main.compose.SourceControlsBar
 import com.dimadesu.lifestreamer.ui.main.compose.SrtlaStatsBottomDrawer
+import com.dimadesu.lifestreamer.ui.main.compose.StatusOverlay
 import com.dimadesu.lifestreamer.ui.main.compose.TopLeftControlsBar
 import com.dimadesu.lifestreamer.ui.main.compose.TopRightControlsBar
 import com.dimadesu.lifestreamer.ui.help.FaqHelpActivity
@@ -73,8 +87,9 @@ import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.core.view.children
 
-class PreviewFragment : Fragment(R.layout.main_fragment) {
-    private lateinit var binding: MainFragmentBinding
+class PreviewFragment : Fragment() {
+    private var previewContainer: FrameLayout? = null
+    private var previewView: PreviewView? = null
 
     private val previewViewModel: PreviewViewModel by viewModels {
         PreviewViewModelFactory(requireActivity().application)
@@ -99,84 +114,141 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
-        binding = MainFragmentBinding.inflate(inflater, container, false)
-        binding.lifecycleOwner = this
-        binding.viewmodel = previewViewModel
+        val hostContext = requireContext()
+        val preview = PreviewView(hostContext).apply {
+            enableZoomOnPinch = true
+            position = PreviewView.Position.CENTER
+            scaleMode = PreviewView.ScaleMode.FIT
+        }
+        val frameContainer = FrameLayout(hostContext).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                preview,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+        previewView = preview
+        previewContainer = frameContainer
+
+        val rootView = ComposeView(hostContext).apply {
+            keepScreenOn = true
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                val sourceStatus by previewViewModel.sourceStatusLiveData.observeAsState()
+                val reconnectionStatus by previewViewModel.reconnectionStatusLiveData.observeAsState()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF1E1E1E))
+                ) {
+                    AndroidView(
+                        factory = { frameContainer },
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    StatusOverlay(
+                        sourceStatus = sourceStatus,
+                        reconnectionStatus = reconnectionStatus
+                    )
+
+                    TopLeftControlsBar(
+                        onQuit = { (requireActivity() as? MainActivity)?.exitApp() },
+                        onRtmpHelp = { startActivity(Intent(requireContext(), RtmpHelpActivity::class.java)) },
+                        onSrtHelp = { startActivity(Intent(requireContext(), SrtHelpActivity::class.java)) },
+                        onUvcHelp = { startActivity(Intent(requireContext(), UvcHelpActivity::class.java)) },
+                        onKnownIssues = { startActivity(Intent(requireContext(), KnownIssuesActivity::class.java)) },
+                        onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .safeDrawingPadding()
+                            .padding(10.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .fillMaxHeight()
+                            .safeDrawingPadding(),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        TopRightControlsBar(
+                            viewModel = previewViewModel,
+                            modifier = Modifier.padding(end = 20.dp)
+                        )
+                        SourceControlsBar(
+                            viewModel = previewViewModel,
+                            onSelectCamera = { cameraId ->
+                                previewViewModel.selectCamera(cameraId)
+                            },
+                            onToggleRtmpSource = { rtmpIndex ->
+                                toggleVideoSourceWithExplanation(rtmpIndex = rtmpIndex)
+                            },
+                            onToggleUvc = {
+                                previewViewModel.toggleUvcSource()
+                            },
+                            onLaunchUvcTest = {
+                                val intent = Intent(requireContext(), com.dimadesu.lifestreamer.uvc.UvcTestActivity::class.java)
+                                startActivity(intent)
+                            },
+                            onToggleScreen = {
+                                previewViewModel.toggleScreenSource(mediaProjectionLauncher)
+                            },
+                            onToggleMonitorAudio = {
+                                previewViewModel.toggleMonitorAudio()
+                            },
+                            onToggleBluetoothMic = {
+                                previewViewModel.setUseBluetoothMic(!(previewViewModel.useBluetoothMic.value ?: false))
+                            },
+                            onToggleSystemAudio = {
+                                val isTurningOn = previewViewModel.useSystemAudioForCameraLiveData.value != true
+                                if (isTurningOn && !previewViewModel.sysAudioExplanationShown) {
+                                    if (childFragmentManager.findFragmentByTag(ExplanationDialogFragment.SYS_AUDIO_TAG) == null) {
+                                        ExplanationDialogFragment.newInstance(
+                                            R.string.audio_out_explanation_title,
+                                            R.string.audio_out_explanation_message,
+                                            ExplanationDialogFragment.SYS_AUDIO_TAG
+                                        ).show(childFragmentManager, ExplanationDialogFragment.SYS_AUDIO_TAG)
+                                    }
+                                } else {
+                                    previewViewModel.toggleSystemAudioForCamera(mediaProjectionLauncher)
+                                }
+                            },
+                            onToggleAudioDebug = {
+                                previewViewModel.audioDrawer.toggleDrawer()
+                            },
+                            onToggleSrtlaStats = {
+                                previewViewModel.toggleSrtlaStats()
+                            },
+                            onToggleLive = {
+                                toggleLiveStream()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 16.dp)
+                        )
+                    }
+
+                    SrtlaStatsBottomDrawer(viewModel = previewViewModel)
+                    CameraControlsBottomDrawer(viewModel = previewViewModel)
+                    RtmpSettingsBottomDrawer(viewModel = previewViewModel)
+                    AudioSourceBottomDrawer(viewModel = previewViewModel)
+                    VideoSettingsBottomDrawer(viewModel = previewViewModel)
+                    EndpointSettingsBottomDrawer(viewModel = previewViewModel)
+                }
+            }
+        }
         bindProperties()
-        return binding.root
+        return rootView
     }
 
     @SuppressLint("MissingPermission")
     private fun bindProperties() {
-        binding.cameraDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                CameraControlsBottomDrawer(viewModel = previewViewModel)
-            }
-        }
-
-        binding.rtmpDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                RtmpSettingsBottomDrawer(
-                    viewModel = previewViewModel
-                )
-            }
-        }
-
-        binding.audioSourceDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                AudioSourceBottomDrawer(viewModel = previewViewModel)
-            }
-        }
-
-        binding.videoSettingsDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                VideoSettingsBottomDrawer(viewModel = previewViewModel)
-            }
-        }
-
-        binding.endpointSettingsDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                EndpointSettingsBottomDrawer(viewModel = previewViewModel)
-            }
-        }
-
-        binding.srtlaStatsDrawerComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SrtlaStatsBottomDrawer(viewModel = previewViewModel)
-            }
-        }
-
-        binding.topLeftControlsComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                TopLeftControlsBar(
-                    onQuit = { (requireActivity() as? MainActivity)?.exitApp() },
-                    onRtmpHelp = { startActivity(Intent(requireContext(), RtmpHelpActivity::class.java)) },
-                    onSrtHelp = { startActivity(Intent(requireContext(), SrtHelpActivity::class.java)) },
-                    onUvcHelp = { startActivity(Intent(requireContext(), UvcHelpActivity::class.java)) },
-                    onKnownIssues = { startActivity(Intent(requireContext(), KnownIssuesActivity::class.java)) },
-                    onFaq = { startActivity(Intent(requireContext(), FaqHelpActivity::class.java)) },
-                    modifier = Modifier.safeDrawingPadding()
-                )
-            }
-        }
-
-        binding.topRightControlsComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                TopRightControlsBar(
-                    viewModel = previewViewModel,
-                    modifier = Modifier.safeDrawingPadding()
-                )
-            }
-        }
-
         childFragmentManager.setFragmentResultListener(
             ExplanationDialogFragment.SYS_AUDIO_TAG, viewLifecycleOwner
         ) { _, result ->
@@ -194,61 +266,6 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
                 val rtmpIndex = previewViewModel.pendingRtmpIndex ?: return@setFragmentResultListener
                 previewViewModel.pendingRtmpIndex = null
                 previewViewModel.toggleVideoSource(mediaProjectionLauncher, rtmpIndex = rtmpIndex)
-            }
-        }
-
-        binding.mainControlsComposeView.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                SourceControlsBar(
-                    viewModel = previewViewModel,
-                    onSelectCamera = { cameraId ->
-                        previewViewModel.selectCamera(cameraId)
-                    },
-                    onToggleRtmpSource = { rtmpIndex ->
-                        toggleVideoSourceWithExplanation(rtmpIndex = rtmpIndex)
-                    },
-                    onToggleUvc = {
-                        previewViewModel.toggleUvcSource()
-                    },
-                    onLaunchUvcTest = {
-                        val intent = Intent(requireContext(), com.dimadesu.lifestreamer.uvc.UvcTestActivity::class.java)
-                        startActivity(intent)
-                    },
-                    onToggleScreen = {
-                        previewViewModel.toggleScreenSource(mediaProjectionLauncher)
-                    },
-                    onToggleMonitorAudio = {
-                        previewViewModel.toggleMonitorAudio()
-                    },
-                    onToggleBluetoothMic = {
-                        previewViewModel.setUseBluetoothMic(!(previewViewModel.useBluetoothMic.value ?: false))
-                    },
-                    onToggleSystemAudio = {
-                        val isTurningOn = previewViewModel.useSystemAudioForCameraLiveData.value != true
-                        if (isTurningOn && !previewViewModel.sysAudioExplanationShown) {
-                            if (childFragmentManager.findFragmentByTag(ExplanationDialogFragment.SYS_AUDIO_TAG) == null) {
-                                ExplanationDialogFragment.newInstance(
-                                    R.string.audio_out_explanation_title,
-                                    R.string.audio_out_explanation_message,
-                                    ExplanationDialogFragment.SYS_AUDIO_TAG
-                                ).show(childFragmentManager, ExplanationDialogFragment.SYS_AUDIO_TAG)
-                            }
-                        } else {
-                            previewViewModel.toggleSystemAudioForCamera(mediaProjectionLauncher)
-                        }
-                    },
-                    onToggleAudioDebug = {
-                        previewViewModel.audioDrawer.toggleDrawer()
-                    },
-                    onToggleSrtlaStats = {
-                        previewViewModel.toggleSrtlaStats()
-                    },
-                    onToggleLive = {
-                        toggleLiveStream()
-                    },
-                    modifier = Modifier.safeDrawingPadding()
-                )
             }
         }
 
@@ -512,6 +529,8 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
     }
 
     override fun onDestroyView() {
+        previewView = null
+        previewContainer = null
         super.onDestroyView()
     }
 
@@ -537,26 +556,29 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
         val targetW = if (isPortrait) height else width
         val targetH = if (isPortrait) width else height
 
+        val preview = previewView ?: return
+        val container = previewContainer ?: return
+
         // Set the layout size so StreamPack selects the correct camera resolution
-        val lp = binding.preview.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
-        lp.dimensionRatio = null
+        val lp = preview.layoutParams as FrameLayout.LayoutParams
         lp.width = targetW
         lp.height = targetH
-        binding.preview.layoutParams = lp
+        lp.gravity = Gravity.CENTER
+        preview.layoutParams = lp
 
         // After the layout pass, scale the view down to fit the visible area
-        binding.root.post {
-            val availableWidth = binding.root.width.toFloat()
-            val availableHeight = binding.root.height.toFloat()
+        container.post {
+            val availableWidth = container.width.toFloat()
+            val availableHeight = container.height.toFloat()
             if (availableWidth > 0 && availableHeight > 0) {
                 val scale = kotlin.math.min(
                     availableWidth / targetW.toFloat(),
                     availableHeight / targetH.toFloat()
                 )
-                binding.preview.pivotX = targetW / 2f
-                binding.preview.pivotY = targetH / 2f
-                binding.preview.scaleX = scale
-                binding.preview.scaleY = scale
+                preview.pivotX = targetW / 2f
+                preview.pivotY = targetH / 2f
+                preview.scaleX = scale
+                preview.scaleY = scale
             }
         }
     }
@@ -724,7 +746,7 @@ class PreviewFragment : Fragment(R.layout.main_fragment) {
 
     @RequiresPermission(Manifest.permission.CAMERA)
     private fun inflateStreamerPreview(streamer: IWithVideoSource) {
-        val preview = binding.preview
+        val preview = previewView ?: return
         // Set camera settings button when camera is started
         preview.listener = object : PreviewView.PreviewListener {
             override fun onPreviewStarted() {

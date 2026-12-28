@@ -68,6 +68,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        // Kept for ObservableViewModel / @Bindable in PreviewViewModel
         dataBinding = true
         compose = true
     }
