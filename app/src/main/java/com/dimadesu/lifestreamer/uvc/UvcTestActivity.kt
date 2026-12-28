@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.dimadesu.lifestreamer.ui.enableEdgeToEdgeForDarkBackground
 import com.dimadesu.lifestreamer.ui.main.MainActivity
 import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
@@ -348,10 +349,9 @@ class UvcTestActivity : AppCompatActivity() {
     private fun setSavedPreviewSize(size: Size) {
         val device = usbDevice ?: return
         val key = SAVED_SIZE_KEY_PREFIX + USBMonitor.getProductKey(device)
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .edit()
-            .putString(key, Gson().toJson(size))
-            .apply()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit {
+            putString(key, Gson().toJson(size))
+        }
     }
 
     private fun setCustomImageCaptureConfig(helper: ICameraHelper) {
