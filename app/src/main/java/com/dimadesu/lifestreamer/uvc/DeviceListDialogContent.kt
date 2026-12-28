@@ -127,7 +127,7 @@ fun DeviceListDialog(
     modifier: Modifier = Modifier
 ) {
     UvcDialogSurface(
-        title = "Select Device",
+        title = stringResource(R.string.menu_uvc_test_text_01),
         onDismiss = onCancel,
         modifier = modifier
     ) { contentModifier ->

@@ -174,9 +174,9 @@ fun VideoFormatDialog(
     modifier: Modifier = Modifier
 ) {
     UvcDialogSurface(
-        title = "Video Format",
+        title = stringResource(R.string.menu_uvc_test_text_02),
         onDismiss = onCancel,
-        confirmText = "OK",
+        confirmText = stringResource(android.R.string.ok),
         onConfirm = onConfirm,
         modifier = modifier
     ) { contentModifier ->
