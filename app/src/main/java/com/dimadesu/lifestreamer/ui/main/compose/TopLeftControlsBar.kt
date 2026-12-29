@@ -1,6 +1,5 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dimadesu.lifestreamer.R
-import com.dimadesu.lifestreamer.ui.theme.LifeStreamerTheme
 
 /**
  * Top-left controls: a Quit button and a Help dropdown with links to the help screens.
@@ -42,33 +40,30 @@ fun TopLeftControlsBar(
     var showQuitConfirm by rememberSaveable { mutableStateOf(false) }
 
     if (showQuitConfirm) {
-        // Match DialogUtils' DayNight AppTheme used by other dialogs in the app
-        LifeStreamerTheme(darkTheme = isSystemInDarkTheme()) {
-            val dialogButtonColors = ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.primary
-            )
-            AlertDialog(
-                onDismissRequest = { showQuitConfirm = false },
-                title = { Text(stringResource(R.string.action_quit)) },
-                text = { Text(stringResource(R.string.quit_confirm_message)) },
-                confirmButton = {
-                    TextButton(
-                        colors = dialogButtonColors,
-                        onClick = {
-                            showQuitConfirm = false
-                            onQuit()
-                        }
-                    ) {
-                        Text(stringResource(R.string.action_quit))
+        val dialogButtonColors = ButtonDefaults.textButtonColors(
+            contentColor = MaterialTheme.colorScheme.primary
+        )
+        AlertDialog(
+            onDismissRequest = { showQuitConfirm = false },
+            title = { Text(stringResource(R.string.action_quit)) },
+            text = { Text(stringResource(R.string.quit_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    colors = dialogButtonColors,
+                    onClick = {
+                        showQuitConfirm = false
+                        onQuit()
                     }
-                },
-                dismissButton = {
-                    TextButton(colors = dialogButtonColors, onClick = { showQuitConfirm = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                ) {
+                    Text(stringResource(R.string.action_quit))
                 }
-            )
-        }
+            },
+            dismissButton = {
+                TextButton(colors = dialogButtonColors, onClick = { showQuitConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     Row(
