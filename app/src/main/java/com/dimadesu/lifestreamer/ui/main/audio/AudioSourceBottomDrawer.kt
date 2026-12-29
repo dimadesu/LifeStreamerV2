@@ -122,7 +122,7 @@ fun AudioSourceBottomDrawer(
  * - Audio Settings on top (Encoder, Channels, Bitrate, Sample Rate, Profile).
  * - Existing UI of Audio Source drawer at the bottom (Audio Source options + hint + Actual System State).
  * - Slides in as a side inspector from the right edge in landscape.
- * - Slides in as a bottom drawer above the live button in portrait.
+ * - Slides in as a bottom drawer in portrait.
  */
 @Composable
 fun AudioSourceBottomDrawer(

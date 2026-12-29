@@ -106,9 +106,6 @@ fun Modifier.verticalScrollbar(
     }
 )
 
-private val portraitDrawerTopPadding = 72.dp
-private val portraitDrawerBottomPadding = 56.dp
-
 /**
  * Shared typography scale for settings drawers. Sizes are expressed directly in sp
  * so drawers respect the user's system font scaling (including Android 14+ non-linear
@@ -180,9 +177,9 @@ private fun Modifier.settingsDrawerInsets(): Modifier =
 /**
  * Shared chrome of the settings drawers:
  * - Slides in as a side inspector from the right edge in landscape.
- * - Slides in as a bottom drawer above the live button in portrait.
- * - Adapts its height to the available safe-drawing + IME viewport, leaving top
- *   clearance in portrait for the HUD bars and scrolling when content overflows.
+ * - Slides in as a bottom drawer in portrait.
+ * - Wraps content height up to the full available safe-drawing + IME viewport,
+ *   scrolling when content overflows.
  */
 @Composable
 fun SettingsDrawerPanel(
@@ -234,12 +231,7 @@ fun SettingsDrawerPanel(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = portraitDrawerTopPadding,
-                                    bottom = portraitDrawerBottomPadding
-                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )
