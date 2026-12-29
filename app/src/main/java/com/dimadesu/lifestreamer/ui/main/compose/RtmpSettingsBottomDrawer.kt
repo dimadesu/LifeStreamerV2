@@ -1,51 +1,31 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,10 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -209,207 +187,109 @@ fun RtmpSettingsBottomDrawer(
     onSetInternalServerEnabled: (Boolean) -> Unit = {},
     onClose: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = currentWindowHeight()
-
-    DrawerFontScale {
-    Box(
-        modifier = modifier.fillMaxSize().settingsDrawerInsets()
+    SettingsDrawerPanel(
+        isOpen = isOpen && showRtmpControls,
+        title = stringResource(R.string.rtmp_source_category_title).uppercase(),
+        closeContentDescription = stringResource(R.string.close_rtmp_controls),
+        onClose = onClose,
+        modifier = modifier
     ) {
-        AnimatedVisibility(
-            visible = isOpen && showRtmpControls,
-            enter = if (isLandscape) {
-                slideInHorizontally(initialOffsetX = { it }) + fadeIn()
-            } else {
-                slideInVertically(initialOffsetY = { it }) + fadeIn()
-            },
-            exit = if (isLandscape) {
-                slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
-            } else {
-                slideOutVertically(targetOffsetY = { it }) + fadeOut()
-            },
-            modifier = Modifier.align(
-                if (isLandscape) Alignment.CenterEnd else Alignment.BottomCenter
+        // 1. Built-in MediaMTX server (RTMP :1935 + SRT :8890) toggle and copyable URLs
+        InternalMediaMtxServerSection(
+            enabled = internalServerEnabled,
+            isRunning = internalServerRunning,
+            errorMessage = internalServerError,
+            serverUrls = internalServerUrls,
+            onEnabledChange = onSetInternalServerEnabled
+        )
+
+        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+
+        // 2. RTMP Source URLs list
+        val sources = if (rtmpSources.isEmpty()) {
+            listOf(DataStoreRepository.RtmpSourceUrlEntry(1, "rtmp://localhost:1935/publish/live"))
+        } else {
+            rtmpSources
+        }
+
+        sources.forEach { sourceEntry ->
+            RtmpUrlField(
+                index = sourceEntry.index,
+                totalCount = sources.size,
+                url = sourceEntry.url,
+                onUrlChange = { newUrl -> onUpdateRtmpUrl(sourceEntry.index, newUrl) }
             )
+        }
+
+        // Add / Remove buttons
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val scrollState = rememberScrollState()
-            val maxPanelHeight = if (isLandscape) {
-                (screenHeight - 24.dp).coerceAtLeast(200.dp)
-            } else {
-                portraitDrawerMaxHeight(screenHeight)
+            Button(
+                onClick = onAddSource,
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0x224CAF50),
+                    contentColor = Color(0xFF81C784)
+                ),
+                border = BorderStroke(1.dp, Color(0x554CAF50)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = "+ ${stringResource(R.string.rtmp_source_add_title)}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xF21C1C1E),
-                tonalElevation = 10.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                modifier = Modifier
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                                .padding(end = 12.dp, top = 8.dp, bottom = 8.dp)
-                                .widthIn(min = 320.dp, max = 360.dp)
-                        } else {
-                            Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
-                                .widthIn(min = 320.dp, max = 400.dp)
-                        }
-                    )
-                    .wrapContentHeight()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(max = maxPanelHeight)
-                        .verticalScroll(scrollState)
-                        .verticalScrollbar(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            if (sources.size > 1) {
+                Button(
+                    onClick = onRemoveLastSource,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0x22F44336),
+                        contentColor = Color(0xFFE57373)
+                    ),
+                    border = BorderStroke(1.dp, Color(0x55F44336)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    // Header Row
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_baseline_settings_24),
-                                contentDescription = null,
-                                tint = Color(0xFF4CAF50),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.rtmp_source_category_title).uppercase(),
-                                modifier = Modifier.weight(1f, fill = false),
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_baseline_close_24),
-                                contentDescription = stringResource(R.string.close_rtmp_controls),
-                                tint = Color(0xB3FFFFFF),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 1. Built-in MediaMTX server (RTMP :1935 + SRT :8890) toggle and copyable URLs
-                    InternalMediaMtxServerSection(
-                        enabled = internalServerEnabled,
-                        isRunning = internalServerRunning,
-                        errorMessage = internalServerError,
-                        serverUrls = internalServerUrls,
-                        onEnabledChange = onSetInternalServerEnabled
-                    )
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 2. RTMP Source URLs list
-                    val sources = if (rtmpSources.isEmpty()) {
-                        listOf(DataStoreRepository.RtmpSourceUrlEntry(1, "rtmp://localhost:1935/publish/live"))
-                    } else {
-                        rtmpSources
-                    }
-
-                    sources.forEach { sourceEntry ->
-                        RtmpUrlField(
-                            index = sourceEntry.index,
-                            totalCount = sources.size,
-                            url = sourceEntry.url,
-                            onUrlChange = { newUrl -> onUpdateRtmpUrl(sourceEntry.index, newUrl) }
-                        )
-                    }
-
-                    // Add / Remove buttons
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Button(
-                            onClick = onAddSource,
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0x224CAF50),
-                                contentColor = Color(0xFF81C784)
-                            ),
-                            border = BorderStroke(1.dp, Color(0x554CAF50)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "+ ${stringResource(R.string.rtmp_source_add_title)}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        if (sources.size > 1) {
-                            Button(
-                                onClick = onRemoveLastSource,
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0x22F44336),
-                                    contentColor = Color(0xFFE57373)
-                                ),
-                                border = BorderStroke(1.dp, Color(0x55F44336)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "− ${stringResource(R.string.rtmp_source_remove_title)}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 3. Restart SRT stream on disconnect toggle
-                    RtmpToggleRow(
-                        title = stringResource(R.string.rtmp_source_restart_on_disconnect_title),
-                        summary = stringResource(R.string.rtmp_source_restart_on_disconnect_summary),
-                        checked = restartOnDisconnect,
-                        onCheckedChange = onSetRestartOnDisconnect
-                    )
-
-                    // 4. Require audio track toggle
-                    RtmpToggleRow(
-                        title = stringResource(R.string.rtmp_source_require_audio_track_title),
-                        summary = stringResource(R.string.rtmp_source_require_audio_track_summary),
-                        checked = requireAudioTrack,
-                        onCheckedChange = onSetRequireAudioTrack
-                    )
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 5. Playback buffer duration slider
-                    RtmpBufferSliderBlock(
-                        bufferMs = bufferForPlaybackMs,
-                        onValueChange = onSetBufferForPlaybackMs
+                    Text(
+                        text = "− ${stringResource(R.string.rtmp_source_remove_title)}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
-    }
+
+        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+
+        // 3. Restart SRT stream on disconnect toggle
+        RtmpToggleRow(
+            title = stringResource(R.string.rtmp_source_restart_on_disconnect_title),
+            summary = stringResource(R.string.rtmp_source_restart_on_disconnect_summary),
+            checked = restartOnDisconnect,
+            onCheckedChange = onSetRestartOnDisconnect
+        )
+
+        // 4. Require audio track toggle
+        RtmpToggleRow(
+            title = stringResource(R.string.rtmp_source_require_audio_track_title),
+            summary = stringResource(R.string.rtmp_source_require_audio_track_summary),
+            checked = requireAudioTrack,
+            onCheckedChange = onSetRequireAudioTrack
+        )
+
+        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+
+        // 5. Playback buffer duration slider
+        RtmpBufferSliderBlock(
+            bufferMs = bufferForPlaybackMs,
+            onValueChange = onSetBufferForPlaybackMs
+        )
     }
 }
 

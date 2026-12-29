@@ -110,9 +110,9 @@ fun Modifier.verticalScrollbar(
 )
 
 private const val DRAWER_FONT_SCALE = 1.2f
-internal val portraitDrawerBottomPadding = 56.dp
+private val portraitDrawerBottomPadding = 56.dp
 
-internal fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
+private fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
     (screenHeight * 0.85f).coerceAtMost(640.dp)
 
 /**
@@ -139,7 +139,7 @@ fun DrawerFontScale(content: @Composable () -> Unit) {
     }
 }
 
-fun Modifier.settingsDrawerInsets(): Modifier =
+private fun Modifier.settingsDrawerInsets(): Modifier =
     safeDrawingPadding().imePadding()
 
 /**
@@ -264,7 +264,7 @@ fun SettingsDrawerPanel(
 }
 
 @Composable
-internal fun currentWindowHeight() = with(LocalDensity.current) {
+private fun currentWindowHeight() = with(LocalDensity.current) {
     LocalWindowInfo.current.containerSize.height.toDp()
 }
 

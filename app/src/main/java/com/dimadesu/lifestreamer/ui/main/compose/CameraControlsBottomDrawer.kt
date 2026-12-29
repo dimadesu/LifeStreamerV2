@@ -1,6 +1,5 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
-import android.content.res.Configuration
 import android.hardware.camera2.CaptureResult
 import android.util.Range
 import android.util.Rational
@@ -9,29 +8,18 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -39,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -55,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -229,244 +215,150 @@ fun CameraControlsBottomDrawer(
     onSelectNoiseReductionMode: (Int) -> Unit = {},
     onClose: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = currentWindowHeight()
-
-    DrawerFontScale {
-    Box(
-        modifier = modifier.fillMaxSize().settingsDrawerInsets()
+    SettingsDrawerPanel(
+        isOpen = isOpen && showCameraControls,
+        title = if (cameraDisplayName != null) {
+            "CONTROLS • $cameraDisplayName".uppercase()
+        } else {
+            "CAMERA CONTROLS"
+        },
+        closeContentDescription = stringResource(R.string.close_camera_controls),
+        onClose = onClose,
+        modifier = modifier
     ) {
-        AnimatedVisibility(
-            visible = isOpen && showCameraControls,
-            enter = if (isLandscape) {
-                slideInHorizontally(initialOffsetX = { it }) + fadeIn()
-            } else {
-                slideInVertically(initialOffsetY = { it }) + fadeIn()
-            },
-            exit = if (isLandscape) {
-                slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
-            } else {
-                slideOutVertically(targetOffsetY = { it }) + fadeOut()
-            },
-            modifier = Modifier.align(
-                if (isLandscape) Alignment.CenterEnd else Alignment.BottomCenter
+        // 1. Concurrent Dual Camera (PiP / Split Screen)
+        if (isConcurrentCameraSupported) {
+            DualCameraSwitchRow(
+                isConcurrentActive = isConcurrentCameraActive,
+                onCheckedChange = { onToggleConcurrentCamera() }
             )
-        ) {
-            val scrollState = rememberScrollState()
-            val maxPanelHeight = if (isLandscape) {
-                (screenHeight - 24.dp).coerceAtLeast(200.dp)
-            } else {
-                portraitDrawerMaxHeight(screenHeight)
+
+            if (isConcurrentCameraActive) {
+                val compositionModes = listOf(
+                    CompositionMode.PIP_TOP_RIGHT,
+                    CompositionMode.PIP_TOP_LEFT,
+                    CompositionMode.PIP_BOTTOM_RIGHT,
+                    CompositionMode.PIP_BOTTOM_LEFT,
+                    CompositionMode.SIDE_BY_SIDE,
+                    CompositionMode.TOP_BOTTOM
+                )
+                CameraDropdownRow(
+                    title = "Layout Mode",
+                    iconRes = R.drawable.ic_baseline_linked_camera_24,
+                    currentValueName = currentCompositionMode.displayName,
+                    options = compositionModes.map { it to it.displayName },
+                    currentValue = currentCompositionMode,
+                    onSelectOption = onSelectCompositionMode
+                )
             }
+            HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
+        }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xF21C1C1E),
-                tonalElevation = 10.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                modifier = Modifier
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                                .padding(end = 12.dp, top = 8.dp, bottom = 8.dp)
-                                .widthIn(min = 300.dp, max = 340.dp)
-                        } else {
-                            Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
-                                .widthIn(min = 320.dp, max = 390.dp)
-                        }
-                    )
-                    .wrapContentHeight()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(max = maxPanelHeight)
-                        .verticalScroll(scrollState)
-                        .verticalScrollbar(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                // Header Row
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_baseline_settings_24),
-                            contentDescription = null,
-                            tint = Color(0xFF4CAF50),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (cameraDisplayName != null) "CONTROLS • $cameraDisplayName".uppercase() else "CAMERA CONTROLS",
-                            modifier = Modifier.weight(1f, fill = false),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
-                    }
+        // 2. Zoom Inline Slider
+        if (isZoomAvailable && zoomRange != null) {
+            ZoomSliderBlock(
+                zoom = zoom,
+                range = zoomRange,
+                onValueChange = onZoomChange
+            )
+        }
 
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_baseline_close_24),
-                            contentDescription = stringResource(R.string.close_camera_controls),
-                            tint = Color(0xB3FFFFFF),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+        // 3. Exposure Compensation Inline Slider
+        if (isExposureCompensationAvailable && exposureRange != null) {
+            ExposureCompensationSliderBlock(
+                exposure = exposure,
+                range = exposureRange,
+                step = exposureStep,
+                onValueChange = onExposureChange
+            )
+        }
 
-                HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        val hasSliders = (isZoomAvailable && zoomRange != null) ||
+                (isExposureCompensationAvailable && exposureRange != null)
+        val hasSelectors = isFlashAvailable ||
+                (isAutoFocusModeAvailable && availableAutoFocusModes.isNotEmpty()) ||
+                (isAutoWhiteBalanceAvailable && availableWhiteBalanceModes.isNotEmpty()) ||
+                (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) ||
+                (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty())
+        if (hasSliders && hasSelectors) {
+            HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
+        }
 
-                // 1. Concurrent Dual Camera (PiP / Split Screen)
-                if (isConcurrentCameraSupported) {
-                    DualCameraSwitchRow(
-                        isConcurrentActive = isConcurrentCameraActive,
-                        onCheckedChange = { onToggleConcurrentCamera() }
-                    )
+        // 4. Torch Toggle Switch
+        if (isFlashAvailable) {
+            TorchSwitchRow(
+                isTorchOn = isTorchOn,
+                onCheckedChange = onSetTorch
+            )
+        }
 
-                    if (isConcurrentCameraActive) {
-                        val compositionModes = listOf(
-                            CompositionMode.PIP_TOP_RIGHT,
-                            CompositionMode.PIP_TOP_LEFT,
-                            CompositionMode.PIP_BOTTOM_RIGHT,
-                            CompositionMode.PIP_BOTTOM_LEFT,
-                            CompositionMode.SIDE_BY_SIDE,
-                            CompositionMode.TOP_BOTTOM
-                        )
-                        CameraDropdownRow(
-                            title = "Layout Mode",
-                            iconRes = R.drawable.ic_baseline_linked_camera_24,
-                            currentValueName = currentCompositionMode.displayName,
-                            options = compositionModes.map { it to it.displayName },
-                            currentValue = currentCompositionMode,
-                            onSelectOption = onSelectCompositionMode
-                        )
-                    }
-                    HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
-                }
+        // 5. Focus Mode Dropdown
+        if (isAutoFocusModeAvailable && availableAutoFocusModes.isNotEmpty()) {
+            CameraDropdownRow(
+                title = "Focus",
+                iconRes = R.drawable.ic_baseline_center_focus_strong_24,
+                currentValueName = PreviewViewModel.getAutoFocusModeName(currentAutoFocusMode),
+                options = availableAutoFocusModes.map { it to PreviewViewModel.getAutoFocusModeName(it) },
+                currentValue = currentAutoFocusMode,
+                onSelectOption = onSelectAutoFocusMode
+            )
+        }
 
-                // 2. Zoom Inline Slider
-                if (isZoomAvailable && zoomRange != null) {
-                    ZoomSliderBlock(
-                        zoom = zoom,
-                        range = zoomRange,
-                        onValueChange = onZoomChange
-                    )
-                }
-
-                // 3. Exposure Compensation Inline Slider
-                if (isExposureCompensationAvailable && exposureRange != null) {
-                    ExposureCompensationSliderBlock(
-                        exposure = exposure,
-                        range = exposureRange,
-                        step = exposureStep,
-                        onValueChange = onExposureChange
-                    )
-                }
-
-                val hasSliders = (isZoomAvailable && zoomRange != null) ||
-                        (isExposureCompensationAvailable && exposureRange != null)
-                val hasSelectors = isFlashAvailable ||
-                        (isAutoFocusModeAvailable && availableAutoFocusModes.isNotEmpty()) ||
-                        (isAutoWhiteBalanceAvailable && availableWhiteBalanceModes.isNotEmpty()) ||
-                        (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) ||
-                        (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty())
-                if (hasSliders && hasSelectors) {
-                    HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
-                }
-
-                // 4. Torch Toggle Switch
-                if (isFlashAvailable) {
-                    TorchSwitchRow(
-                        isTorchOn = isTorchOn,
-                        onCheckedChange = onSetTorch
-                    )
-                }
-
-                // 5. Focus Mode Dropdown
-                if (isAutoFocusModeAvailable && availableAutoFocusModes.isNotEmpty()) {
-                    CameraDropdownRow(
-                        title = "Focus",
-                        iconRes = R.drawable.ic_baseline_center_focus_strong_24,
-                        currentValueName = PreviewViewModel.getAutoFocusModeName(currentAutoFocusMode),
-                        options = availableAutoFocusModes.map { it to PreviewViewModel.getAutoFocusModeName(it) },
-                        currentValue = currentAutoFocusMode,
-                        onSelectOption = onSelectAutoFocusMode
-                    )
-                }
-
-                // Manual Focus Slider (appears when Manual focus mode is chosen)
-                val isManualFocus = isAutoFocusModeAvailable &&
-                        currentAutoFocusMode == CaptureResult.CONTROL_AF_MODE_OFF &&
-                        lensDistanceRange != null &&
-                        lensDistanceRange.lower < lensDistanceRange.upper
-                AnimatedVisibility(
-                    visible = isManualFocus,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    if (lensDistanceRange != null && lensDistanceRange.lower < lensDistanceRange.upper) {
-                        ManualFocusSliderBlock(
-                            lensDistance = lensDistance,
-                            range = lensDistanceRange,
-                            onValueChange = onLensDistanceChange
-                        )
-                    }
-                }
-
-                // 6. White Balance Dropdown
-                if (isAutoWhiteBalanceAvailable && availableWhiteBalanceModes.isNotEmpty()) {
-                    CameraDropdownRow(
-                        title = "White Balance",
-                        iconRes = R.drawable.ic_baseline_wb_auto_24,
-                        currentValueName = PreviewViewModel.getWhiteBalanceModeName(currentWhiteBalanceMode),
-                        options = availableWhiteBalanceModes.map { it to PreviewViewModel.getWhiteBalanceModeName(it) },
-                        currentValue = currentWhiteBalanceMode,
-                        onSelectOption = onSelectWhiteBalanceMode
-                    )
-                }
-
-                // 7. Stabilization Dropdown
-                if (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) {
-                    CameraDropdownRow(
-                        title = "Stabilisation",
-                        iconRes = R.drawable.ic_baseline_video_stable_24,
-                        currentValueName = PreviewViewModel.getStabilizationModeName(currentStabilizationMode),
-                        options = availableStabilizationModes.map { it to PreviewViewModel.getStabilizationModeName(it) },
-                        currentValue = currentStabilizationMode,
-                        onSelectOption = onSelectStabilizationMode
-                    )
-                }
-
-                // 8. Video Noise Reduction Dropdown
-                if (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty()) {
-                    CameraDropdownRow(
-                        title = "Noise Reduction",
-                        iconRes = R.drawable.ic_baseline_noise_reduction_24,
-                        currentValueName = PreviewViewModel.getNoiseReductionModeName(currentNoiseReductionMode),
-                        options = availableNoiseReductionModes.map { it to PreviewViewModel.getNoiseReductionModeName(it) },
-                        currentValue = currentNoiseReductionMode,
-                        onSelectOption = onSelectNoiseReductionMode
-                    )
-                }
+        // Manual Focus Slider (appears when Manual focus mode is chosen)
+        val isManualFocus = isAutoFocusModeAvailable &&
+                currentAutoFocusMode == CaptureResult.CONTROL_AF_MODE_OFF &&
+                lensDistanceRange != null &&
+                lensDistanceRange.lower < lensDistanceRange.upper
+        AnimatedVisibility(
+            visible = isManualFocus,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            if (lensDistanceRange != null && lensDistanceRange.lower < lensDistanceRange.upper) {
+                ManualFocusSliderBlock(
+                    lensDistance = lensDistance,
+                    range = lensDistanceRange,
+                    onValueChange = onLensDistanceChange
+                )
             }
         }
+
+        // 6. White Balance Dropdown
+        if (isAutoWhiteBalanceAvailable && availableWhiteBalanceModes.isNotEmpty()) {
+            CameraDropdownRow(
+                title = "White Balance",
+                iconRes = R.drawable.ic_baseline_wb_auto_24,
+                currentValueName = PreviewViewModel.getWhiteBalanceModeName(currentWhiteBalanceMode),
+                options = availableWhiteBalanceModes.map { it to PreviewViewModel.getWhiteBalanceModeName(it) },
+                currentValue = currentWhiteBalanceMode,
+                onSelectOption = onSelectWhiteBalanceMode
+            )
+        }
+
+        // 7. Stabilization Dropdown
+        if (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) {
+            CameraDropdownRow(
+                title = "Stabilisation",
+                iconRes = R.drawable.ic_baseline_video_stable_24,
+                currentValueName = PreviewViewModel.getStabilizationModeName(currentStabilizationMode),
+                options = availableStabilizationModes.map { it to PreviewViewModel.getStabilizationModeName(it) },
+                currentValue = currentStabilizationMode,
+                onSelectOption = onSelectStabilizationMode
+            )
+        }
+
+        // 8. Video Noise Reduction Dropdown
+        if (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty()) {
+            CameraDropdownRow(
+                title = "Noise Reduction",
+                iconRes = R.drawable.ic_baseline_noise_reduction_24,
+                currentValueName = PreviewViewModel.getNoiseReductionModeName(currentNoiseReductionMode),
+                options = availableNoiseReductionModes.map { it to PreviewViewModel.getNoiseReductionModeName(it) },
+                currentValue = currentNoiseReductionMode,
+                onSelectOption = onSelectNoiseReductionMode
+            )
+        }
     }
-    }
-}
 }
 
 /**
