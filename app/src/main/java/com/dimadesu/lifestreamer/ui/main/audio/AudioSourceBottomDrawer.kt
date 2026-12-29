@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,7 @@ import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
+import com.dimadesu.lifestreamer.ui.main.compose.TwoColumnSettingsRow
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingWarningScope
@@ -416,24 +418,25 @@ private fun AudioStatRow(
     label: String,
     value: String
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = DrawerTextStyles.label,
-            fontWeight = FontWeight.Normal,
-            color = Color(0x88FFFFFF)
-        )
-        Text(
-            text = value,
-            style = DrawerTextStyles.monoInput,
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
+    TwoColumnSettingsRow(
+        leading = {
+            Text(
+                text = label,
+                style = DrawerTextStyles.label,
+                fontWeight = FontWeight.Normal,
+                color = Color(0x88FFFFFF)
+            )
+        },
+        trailing = {
+            Text(
+                text = value,
+                style = DrawerTextStyles.monoInput,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.End
+            )
+        }
+    )
 }
 
 // ---------------------------------------------------------------------------

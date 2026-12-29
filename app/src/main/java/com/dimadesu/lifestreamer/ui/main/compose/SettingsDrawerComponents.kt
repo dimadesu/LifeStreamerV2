@@ -65,6 +65,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -531,6 +534,125 @@ fun SettingsTextFieldRow(
     }
 }
 
+internal data class TwoColumnAllocation(
+    val measureTrailingFirst: Boolean,
+    val firstMaxWidthPx: Int
+)
+
+/**
+ * Decides measurement order and max width for two horizontally adjacent slots inside a bounded
+ * row with a guaranteed [gapPx] between them:
+ * - Each side gets at least its share (`leadingShare` vs `1 - leadingShare`) when both want more
+ *   width than fits.
+ * - If the trailing side fits within its share, it is measured first so the leading side can use
+ *   all remaining space; otherwise the leading side is measured first so the trailing side can
+ *   reclaim any space the leading side doesn't use.
+ */
+internal fun planTwoColumnAllocation(
+    maxRowWidthPx: Int,
+    gapPx: Int,
+    trailingNaturalWidthPx: Int,
+    leadingShare: Float = 0.45f
+): TwoColumnAllocation {
+    val available = (maxRowWidthPx - gapPx).coerceAtLeast(0)
+    val leadingTarget = (available * leadingShare).toInt()
+    val trailingTarget = (available - leadingTarget).coerceAtLeast(0)
+    return if (trailingNaturalWidthPx <= trailingTarget) {
+        TwoColumnAllocation(
+            measureTrailingFirst = true,
+            firstMaxWidthPx = trailingTarget
+        )
+    } else {
+        TwoColumnAllocation(
+            measureTrailingFirst = false,
+            firstMaxWidthPx = leadingTarget
+        )
+    }
+}
+
+/**
+ * Two-column settings row that aligns [leading] to the start and [trailing] to the end while
+ * guaranteeing at least [gap] between them and preventing either side from starving the other.
+ */
+@Composable
+internal fun TwoColumnSettingsRow(
+    leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    gap: Dp = 12.dp,
+    leadingShare: Float = 0.45f
+) {
+    Layout(
+        content = {
+            leading()
+            trailing()
+        },
+        modifier = modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        require(measurables.size == 2) {
+            "TwoColumnSettingsRow requires exactly 2 children (leading and trailing), got ${measurables.size}"
+        }
+        val leadingMeasurable = measurables[0]
+        val trailingMeasurable = measurables[1]
+        val gapPx = gap.roundToPx()
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+
+        if (!constraints.hasBoundedWidth) {
+            val leadingPlaceable = leadingMeasurable.measure(looseConstraints)
+            val trailingPlaceable = trailingMeasurable.measure(looseConstraints)
+            val width = (leadingPlaceable.width + gapPx + trailingPlaceable.width)
+                .coerceAtLeast(constraints.minWidth)
+            val height = maxOf(leadingPlaceable.height, trailingPlaceable.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            return@Layout layout(width, height) {
+                leadingPlaceable.placeRelative(0, (height - leadingPlaceable.height) / 2)
+                trailingPlaceable.placeRelative(
+                    width - trailingPlaceable.width,
+                    (height - trailingPlaceable.height) / 2
+                )
+            }
+        }
+
+        val rowWidth = constraints.maxWidth
+        val available = (rowWidth - gapPx).coerceAtLeast(0)
+        val trailingNaturalWidth = trailingMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+        val allocation = planTwoColumnAllocation(
+            maxRowWidthPx = rowWidth,
+            gapPx = gapPx,
+            trailingNaturalWidthPx = trailingNaturalWidth,
+            leadingShare = leadingShare
+        )
+
+        val leadingPlaceable: Placeable
+        val trailingPlaceable: Placeable
+        if (allocation.measureTrailingFirst) {
+            trailingPlaceable = trailingMeasurable.measure(
+                looseConstraints.copy(maxWidth = allocation.firstMaxWidthPx)
+            )
+            leadingPlaceable = leadingMeasurable.measure(
+                looseConstraints.copy(maxWidth = (available - trailingPlaceable.width).coerceAtLeast(0))
+            )
+        } else {
+            leadingPlaceable = leadingMeasurable.measure(
+                looseConstraints.copy(maxWidth = allocation.firstMaxWidthPx)
+            )
+            trailingPlaceable = trailingMeasurable.measure(
+                looseConstraints.copy(maxWidth = (available - leadingPlaceable.width).coerceAtLeast(0))
+            )
+        }
+
+        val height = maxOf(leadingPlaceable.height, trailingPlaceable.height)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(rowWidth, height) {
+            leadingPlaceable.placeRelative(0, (height - leadingPlaceable.height) / 2)
+            trailingPlaceable.placeRelative(
+                rowWidth - trailingPlaceable.width,
+                (height - trailingPlaceable.height) / 2
+            )
+        }
+    }
+}
+
 /**
  * Clean dropdown row with optional leading icon, title, and compact interactive selection pill.
  */
@@ -546,96 +668,95 @@ fun <T> SettingsDropdownRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (iconRes != null) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    tint = Color(0xB3FFFFFF),
-                    modifier = Modifier.size(20.dp)
+    TwoColumnSettingsRow(
+        modifier = modifier.padding(vertical = 2.dp),
+        leading = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = Color(0xB3FFFFFF),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = DrawerTextStyles.rowTitle
                 )
             }
-            Text(
-                text = title,
-                color = Color.White,
-                style = DrawerTextStyles.rowTitle
-            )
-        }
-
-        Box {
-            Surface(
-                onClick = { expanded = true },
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0x2BFFFFFF),
-                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                modifier = Modifier.wrapContentSize()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        },
+        trailing = {
+            Box {
+                Surface(
+                    onClick = { expanded = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0x2BFFFFFF),
+                    border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                    modifier = Modifier.wrapContentSize()
                 ) {
-                    Text(
-                        text = currentValueName,
-                        color = Color.White,
-                        style = DrawerTextStyles.label
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = Color(0xCCFFFFFF),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = currentValueName,
+                            color = Color.White,
+                            style = DrawerTextStyles.label,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = null,
+                            tint = Color(0xCCFFFFFF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-            }
 
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                options.forEach { (optionVal, optionName) ->
-                    val isSelected = optionVal == currentValue
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = optionName,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                style = DrawerTextStyles.dropdownItem
-                            )
-                        },
-                        leadingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    options.forEach { (optionVal, optionName) ->
+                        val isSelected = optionVal == currentValue
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = optionName,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    style = DrawerTextStyles.dropdownItem
                                 )
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                expanded = false
+                                onSelectOption(optionVal)
                             }
-                        } else null,
-                        onClick = {
-                            expanded = false
-                            onSelectOption(optionVal)
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
-    }
+    )
 }
 
 /**
