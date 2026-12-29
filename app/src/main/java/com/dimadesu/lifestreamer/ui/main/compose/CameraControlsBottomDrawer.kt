@@ -8,37 +8,21 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -227,9 +211,14 @@ fun CameraControlsBottomDrawer(
     ) {
         // 1. Concurrent Dual Camera (PiP / Split Screen)
         if (isConcurrentCameraSupported) {
-            DualCameraSwitchRow(
-                isConcurrentActive = isConcurrentCameraActive,
-                onCheckedChange = { onToggleConcurrentCamera() }
+            SettingsSwitchRow(
+                title = "Dual Camera (PiP)",
+                checked = isConcurrentCameraActive,
+                onCheckedChange = { onToggleConcurrentCamera() },
+                iconRes = R.drawable.ic_baseline_linked_camera_24,
+                iconTint = if (isConcurrentCameraActive) Color(0xFF4CAF50) else Color(0xB3FFFFFF),
+                subtitle = if (isConcurrentCameraActive) "Front + Rear Active" else "Single Camera",
+                subtitleColor = if (isConcurrentCameraActive) Color(0xFF4CAF50) else Color(0x80FFFFFF)
             )
 
             if (isConcurrentCameraActive) {
@@ -241,7 +230,7 @@ fun CameraControlsBottomDrawer(
                     CompositionMode.SIDE_BY_SIDE,
                     CompositionMode.TOP_BOTTOM
                 )
-                CameraDropdownRow(
+                SettingsDropdownRow(
                     title = "Layout Mode",
                     iconRes = R.drawable.ic_baseline_linked_camera_24,
                     currentValueName = currentCompositionMode.displayName,
@@ -250,7 +239,7 @@ fun CameraControlsBottomDrawer(
                     onSelectOption = onSelectCompositionMode
                 )
             }
-            HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
+            SettingsDrawerDivider(color = Color(0x1AFFFFFF))
         }
 
         // 2. Zoom Inline Slider
@@ -280,20 +269,25 @@ fun CameraControlsBottomDrawer(
                 (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) ||
                 (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty())
         if (hasSliders && hasSelectors) {
-            HorizontalDivider(color = Color(0x1AFFFFFF), thickness = 0.5.dp)
+            SettingsDrawerDivider(color = Color(0x1AFFFFFF))
         }
 
         // 4. Torch Toggle Switch
         if (isFlashAvailable) {
-            TorchSwitchRow(
-                isTorchOn = isTorchOn,
-                onCheckedChange = onSetTorch
+            SettingsSwitchRow(
+                title = "Torch",
+                checked = isTorchOn,
+                onCheckedChange = onSetTorch,
+                iconRes = R.drawable.ic_baseline_flash_on_24,
+                iconTint = if (isTorchOn) Color(0xFFFFD54F) else Color(0xB3FFFFFF),
+                subtitle = if (isTorchOn) "On" else "Off",
+                subtitleColor = if (isTorchOn) Color(0xFFFFD54F) else Color(0x80FFFFFF)
             )
         }
 
         // 5. Focus Mode Dropdown
         if (isAutoFocusModeAvailable && availableAutoFocusModes.isNotEmpty()) {
-            CameraDropdownRow(
+            SettingsDropdownRow(
                 title = "Focus",
                 iconRes = R.drawable.ic_baseline_center_focus_strong_24,
                 currentValueName = PreviewViewModel.getAutoFocusModeName(currentAutoFocusMode),
@@ -324,7 +318,7 @@ fun CameraControlsBottomDrawer(
 
         // 6. White Balance Dropdown
         if (isAutoWhiteBalanceAvailable && availableWhiteBalanceModes.isNotEmpty()) {
-            CameraDropdownRow(
+            SettingsDropdownRow(
                 title = "White Balance",
                 iconRes = R.drawable.ic_baseline_wb_auto_24,
                 currentValueName = PreviewViewModel.getWhiteBalanceModeName(currentWhiteBalanceMode),
@@ -336,7 +330,7 @@ fun CameraControlsBottomDrawer(
 
         // 7. Stabilization Dropdown
         if (isStabilizationAvailable && availableStabilizationModes.isNotEmpty()) {
-            CameraDropdownRow(
+            SettingsDropdownRow(
                 title = "Stabilisation",
                 iconRes = R.drawable.ic_baseline_video_stable_24,
                 currentValueName = PreviewViewModel.getStabilizationModeName(currentStabilizationMode),
@@ -348,7 +342,7 @@ fun CameraControlsBottomDrawer(
 
         // 8. Video Noise Reduction Dropdown
         if (isNoiseReductionAvailable && availableNoiseReductionModes.isNotEmpty()) {
-            CameraDropdownRow(
+            SettingsDropdownRow(
                 title = "Noise Reduction",
                 iconRes = R.drawable.ic_baseline_noise_reduction_24,
                 currentValueName = PreviewViewModel.getNoiseReductionModeName(currentNoiseReductionMode),
@@ -356,225 +350,6 @@ fun CameraControlsBottomDrawer(
                 currentValue = currentNoiseReductionMode,
                 onSelectOption = onSelectNoiseReductionMode
             )
-        }
-    }
-}
-
-/**
- * Row displaying Torch switch with icon and on/off feedback.
- */
-@Composable
-private fun TorchSwitchRow(
-    isTorchOn: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_baseline_flash_on_24),
-                contentDescription = null,
-                tint = if (isTorchOn) Color(0xFFFFD54F) else Color(0xB3FFFFFF),
-                modifier = Modifier.size(20.dp)
-            )
-            Column {
-                Text(
-                    text = "Torch",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = if (isTorchOn) "On" else "Off",
-                    color = if (isTorchOn) Color(0xFFFFD54F) else Color(0x80FFFFFF),
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        Switch(
-            checked = isTorchOn,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFF4CAF50),
-                uncheckedThumbColor = Color(0xFFAAAAAA),
-                uncheckedTrackColor = Color(0x33FFFFFF),
-                uncheckedBorderColor = Color(0x44FFFFFF)
-            )
-        )
-    }
-}
-
-/**
- * Row displaying Dual Camera toggle switch with icon and description.
- */
-@Composable
-private fun DualCameraSwitchRow(
-    isConcurrentActive: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_baseline_linked_camera_24),
-                contentDescription = null,
-                tint = if (isConcurrentActive) Color(0xFF4CAF50) else Color(0xB3FFFFFF),
-                modifier = Modifier.size(20.dp)
-            )
-            Column {
-                Text(
-                    text = "Dual Camera (PiP)",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = if (isConcurrentActive) "Front + Rear Active" else "Single Camera",
-                    color = if (isConcurrentActive) Color(0xFF4CAF50) else Color(0x80FFFFFF),
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        Switch(
-            checked = isConcurrentActive,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFF4CAF50),
-                uncheckedThumbColor = Color(0xFFAAAAAA),
-                uncheckedTrackColor = Color(0x33FFFFFF),
-                uncheckedBorderColor = Color(0x44FFFFFF)
-            )
-        )
-    }
-}
-
-/**
- * Clean camera-style dropdown row with icon, title, and compact interactive selection pill.
- */
-@Composable
-private fun <T> CameraDropdownRow(
-    title: String,
-    iconRes: Int,
-    currentValueName: String,
-    options: List<Pair<T, String>>,
-    currentValue: T,
-    onSelectOption: (T) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = null,
-                tint = Color(0xB3FFFFFF),
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Box {
-            Surface(
-                onClick = { expanded = true },
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0x2BFFFFFF),
-                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                modifier = Modifier.wrapContentSize()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = currentValueName,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = Color(0xCCFFFFFF),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                DrawerFontScale {
-                    options.forEach { (optionId, optionName) ->
-                        val isSelected = optionId == currentValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = optionName,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 13.sp
-                                )
-                            },
-                            leadingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            onClick = {
-                                onSelectOption(optionId)
-                                expanded = false
-                            }
-                        )
-                    }
-                }
-            }
         }
     }
 }

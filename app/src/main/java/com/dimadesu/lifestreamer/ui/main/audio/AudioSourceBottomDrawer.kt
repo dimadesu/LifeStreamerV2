@@ -34,8 +34,10 @@ import com.dimadesu.lifestreamer.ApplicationConstants
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingWarningScope
@@ -229,22 +231,12 @@ fun AudioSourceBottomDrawer(
             }
 
             if (isStreaming) {
-                Text(
-                    text = "Changes to audio settings will apply after stream ends.",
-                    fontSize = 13.sp,
-                    color = Color(0xFFFFB74D),
-                    lineHeight = 16.sp
-                )
-                Text(
-                    text = "Audio source can be changed during the stream.",
-                    fontSize = 13.sp,
-                    color = Color(0xFFFFB74D),
-                    lineHeight = 16.sp
-                )
+                SettingsWarningText("Changes to audio settings will apply after stream ends.")
+                SettingsWarningText("Audio source can be changed during the stream.")
             }
         }
 
-        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        SettingsDrawerDivider()
 
         // 2. Audio Source Selection Section (BOTTOM existing UI)
         Column(
@@ -301,7 +293,7 @@ fun AudioSourceBottomDrawer(
             }
         }
 
-        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        SettingsDrawerDivider()
 
         // 3. Actual System State Section (BOTTOM existing UI)
         Column(

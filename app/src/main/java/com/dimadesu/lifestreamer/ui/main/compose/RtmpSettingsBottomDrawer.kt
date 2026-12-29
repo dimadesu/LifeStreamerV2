@@ -19,15 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,15 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -202,7 +191,7 @@ fun RtmpSettingsBottomDrawer(
             onEnabledChange = onSetInternalServerEnabled
         )
 
-        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        SettingsDrawerDivider()
 
         // 2. RTMP Source URLs list
         val sources = if (rtmpSources.isEmpty()) {
@@ -264,10 +253,10 @@ fun RtmpSettingsBottomDrawer(
             }
         }
 
-        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        SettingsDrawerDivider()
 
         // 3. Restart SRT stream on disconnect toggle
-        RtmpToggleRow(
+        SettingsSwitchRow(
             title = stringResource(R.string.rtmp_source_restart_on_disconnect_title),
             summary = stringResource(R.string.rtmp_source_restart_on_disconnect_summary),
             checked = restartOnDisconnect,
@@ -275,14 +264,14 @@ fun RtmpSettingsBottomDrawer(
         )
 
         // 4. Require audio track toggle
-        RtmpToggleRow(
+        SettingsSwitchRow(
             title = stringResource(R.string.rtmp_source_require_audio_track_title),
             summary = stringResource(R.string.rtmp_source_require_audio_track_summary),
             checked = requireAudioTrack,
             onCheckedChange = onSetRequireAudioTrack
         )
 
-        HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+        SettingsDrawerDivider()
 
         // 5. Playback buffer duration slider
         RtmpBufferSliderBlock(
@@ -317,12 +306,12 @@ private fun InternalMediaMtxServerSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        RtmpToggleRow(
+        SettingsSwitchRow(
             title = stringResource(R.string.rtmp_internal_server_title),
             summary = summaryText,
             checked = enabled,
             onCheckedChange = onEnabledChange,
-            summaryColor = if (isError) Color(0xFFFF5252) else Color(0x80FFFFFF)
+            summaryColor = if (isError) Color(0xFFFF5252) else Color(0x99FFFFFF)
         )
 
         if (enabled && isRunning && serverUrls.isNotEmpty()) {
@@ -496,7 +485,6 @@ private fun RtmpUrlField(
     modifier: Modifier = Modifier
 ) {
     var text by remember(url) { mutableStateOf(url) }
-    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(url) {
         if (text != url) {
@@ -518,96 +506,15 @@ private fun RtmpUrlField(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
-        OutlinedTextField(
+        SettingsDrawerTextField(
             value = text,
             onValueChange = { newText ->
                 val cleaned = newText.replace("\n", "")
                 text = cleaned
                 onUrlChange(cleaned)
             },
-            singleLine = false,
-            maxLines = 4,
-            textStyle = TextStyle(
-                color = Color.White,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
-            ),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    focusManager.clearFocus()
-                    onUrlChange(text)
-                }
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF4CAF50),
-                unfocusedBorderColor = Color(0x44FFFFFF),
-                cursorColor = Color(0xFF4CAF50),
-                focusedContainerColor = Color(0x22000000),
-                unfocusedContainerColor = Color(0x22000000)
-            ),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focusState ->
-                    if (!focusState.isFocused) {
-                        onUrlChange(text)
-                    }
-                }
-        )
-    }
-}
-
-/**
- * Clean toggle row with title, descriptive summary, and styled green switch.
- */
-@Composable
-private fun RtmpToggleRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    summaryColor: Color = Color(0x80FFFFFF)
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = summary,
-                color = summaryColor,
-                fontSize = 11.sp,
-                lineHeight = 14.sp
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Color(0xFF4CAF50),
-                uncheckedThumbColor = Color(0xFFAAAAAA),
-                uncheckedTrackColor = Color(0x33FFFFFF),
-                uncheckedBorderColor = Color(0x44FFFFFF)
-            )
+            onDoneOrBlur = { onUrlChange(text) },
+            keyboardType = KeyboardType.Uri
         )
     }
 }

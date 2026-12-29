@@ -1,6 +1,7 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
 import android.content.res.Configuration
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -248,7 +249,7 @@ fun SettingsDrawerPanel(
                         }
                     }
 
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+                    SettingsDrawerDivider()
 
                     content()
                 }
@@ -256,6 +257,39 @@ fun SettingsDrawerPanel(
         }
     }
     }
+}
+
+/**
+ * Subtle divider separating sections inside settings drawers.
+ */
+@Composable
+fun SettingsDrawerDivider(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0x22FFFFFF)
+) {
+    HorizontalDivider(
+        color = color,
+        thickness = 0.5.dp,
+        modifier = modifier
+    )
+}
+
+/**
+ * Muted explanatory note shown below a setting control.
+ */
+@Composable
+fun SettingsNoteText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color(0x99FFFFFF)
+) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        color = color,
+        lineHeight = 15.sp,
+        modifier = modifier
+    )
 }
 
 /**
@@ -272,7 +306,8 @@ fun SettingsWarningText(text: String) {
 }
 
 /**
- * Title with an on/off switch and an optional explanation underneath.
+ * Title with an on/off switch, optional leading icon, optional compact subtitle next to
+ * the switch, and optional full-width explanation underneath.
  */
 @Composable
 fun SettingsSwitchRow(
@@ -280,7 +315,12 @@ fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    summary: String? = null
+    summary: String? = null,
+    summaryColor: Color = Color(0x99FFFFFF),
+    @DrawableRes iconRes: Int? = null,
+    iconTint: Color = Color(0xB3FFFFFF),
+    subtitle: String? = null,
+    subtitleColor: Color = Color(0x80FFFFFF)
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -288,13 +328,35 @@ fun SettingsSwitchRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            color = subtitleColor,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
@@ -308,11 +370,9 @@ fun SettingsSwitchRow(
             )
         }
         if (summary != null) {
-            Text(
+            SettingsNoteText(
                 text = summary,
-                fontSize = 12.sp,
-                color = Color(0x99FFFFFF),
-                lineHeight = 15.sp,
+                color = summaryColor,
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
@@ -330,6 +390,56 @@ fun SettingsSectionTitle(text: String) {
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.8.sp
+    )
+}
+
+/**
+ * Shared styled monospace outlined text field for settings drawers.
+ */
+@Composable
+internal fun SettingsDrawerTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDoneOrBlur: () -> Unit,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = false,
+        maxLines = 4,
+        textStyle = TextStyle(
+            color = Color.White,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace
+        ),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                focusManager.clearFocus()
+                onDoneOrBlur()
+            }
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Color(0xFF4CAF50),
+            unfocusedBorderColor = Color(0x44FFFFFF),
+            cursorColor = Color(0xFF4CAF50),
+            focusedContainerColor = Color(0x22000000),
+            unfocusedContainerColor = Color(0x22000000)
+        ),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                if (!focusState.isFocused) {
+                    onDoneOrBlur()
+                }
+            }
     )
 }
 
@@ -353,7 +463,6 @@ fun SettingsTextFieldRow(
     sanitize: (String) -> String = { it },
     summaryProvider: ((String) -> String)? = null
 ) {
-    val focusManager = LocalFocusManager.current
     var text by remember(value) { mutableStateOf(value) }
 
     val commit = rememberUpdatedState {
@@ -383,7 +492,7 @@ fun SettingsTextFieldRow(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
-        OutlinedTextField(
+        SettingsDrawerTextField(
             value = text,
             onValueChange = { newText ->
                 val cleaned = newText.replace("\n", "")
@@ -391,52 +500,17 @@ fun SettingsTextFieldRow(
                     text = cleaned
                 }
             },
-            singleLine = false,
-            maxLines = 4,
-            textStyle = TextStyle(
-                color = Color.White,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
-            ),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = keyboardType,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    focusManager.clearFocus()
-                    commit.value()
-                }
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF4CAF50),
-                unfocusedBorderColor = Color(0x44FFFFFF),
-                cursorColor = Color(0xFF4CAF50),
-                focusedContainerColor = Color(0x22000000),
-                unfocusedContainerColor = Color(0x22000000)
-            ),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focusState ->
-                    if (!focusState.isFocused) {
-                        commit.value()
-                    }
-                }
+            onDoneOrBlur = { commit.value() },
+            keyboardType = keyboardType
         )
         if (summaryProvider != null) {
-            Text(
-                text = summaryProvider(text),
-                fontSize = 12.sp,
-                color = Color(0x99FFFFFF),
-                lineHeight = 15.sp
-            )
+            SettingsNoteText(text = summaryProvider(text))
         }
     }
 }
 
 /**
- * Clean dropdown row with title and compact interactive selection pill.
+ * Clean dropdown row with optional leading icon, title, and compact interactive selection pill.
  */
 @Composable
 fun <T> SettingsDropdownRow(
@@ -445,7 +519,8 @@ fun <T> SettingsDropdownRow(
     currentValueName: String,
     options: List<Pair<T, String>>,
     onSelectOption: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -456,12 +531,25 @@ fun <T> SettingsDropdownRow(
             .fillMaxWidth()
             .padding(vertical = 2.dp)
     ) {
-        Text(
-            text = title,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = Color(0xB3FFFFFF),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
 
         Box {
             Surface(

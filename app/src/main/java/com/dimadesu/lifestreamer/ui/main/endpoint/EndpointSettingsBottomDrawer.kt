@@ -7,27 +7,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.EndpointFactory
 import com.dimadesu.lifestreamer.models.EndpointType
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.audio.AudioSettingsState
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsNoteText
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsSectionTitle
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsSwitchRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsTextFieldRow
@@ -84,7 +82,7 @@ fun EndpointSettingsBottomDrawer(
                     options = EndpointType.entries.map { it to stringResource(it.labelResId) },
                     onSelectOption = { endpoint.setType(it) }
                 )
-                Divider()
+                SettingsDrawerDivider()
             }
 
             // When opened for a specific type, show sections for that type only.
@@ -118,16 +116,16 @@ fun EndpointSettingsBottomDrawer(
             }
 
             if (capabilities.hasSrtCapabilities || capabilities.hasSrtlaCapabilities) {
-                Divider()
+                SettingsDrawerDivider()
                 SrtAdaptiveBitrateSection(settings, endpoint)
             }
             if (capabilities.hasRtmpCapabilities) {
-                Divider()
+                SettingsDrawerDivider()
                 RtmpAdaptiveBitrateSection(settings, endpoint)
             }
 
             if (displayType.isStreaming) {
-                Divider()
+                SettingsDrawerDivider()
                 LocalRecordingSection(
                     endpointType = displayType,
                     settings = settings,
@@ -147,11 +145,6 @@ fun EndpointSettingsBottomDrawer(
             }
         }
     }
-}
-
-@Composable
-private fun Divider() {
-    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
 }
 
 @Composable
@@ -290,12 +283,7 @@ private fun SrtlaSection(
             value = settings.moblinkPassword,
             onCommit = endpoint::setMoblinkPassword
         )
-        Text(
-            text = stringResource(R.string.moblink_password_hint),
-            fontSize = 12.sp,
-            color = Color(0x99FFFFFF),
-            lineHeight = 15.sp
-        )
+        SettingsNoteText(stringResource(R.string.moblink_password_hint))
         SettingsTextFieldRow(
             title = stringResource(R.string.moblink_port),
             value = settings.moblinkPort,
@@ -304,12 +292,7 @@ private fun SrtlaSection(
             maxLength = NUMBER_MAX_LENGTH,
             isValid = ::isPort
         )
-        Text(
-            text = stringResource(R.string.moblink_bitrate_note),
-            fontSize = 12.sp,
-            color = Color(0x99FFFFFF),
-            lineHeight = 15.sp
-        )
+        SettingsNoteText(stringResource(R.string.moblink_bitrate_note))
     }
 }
 
