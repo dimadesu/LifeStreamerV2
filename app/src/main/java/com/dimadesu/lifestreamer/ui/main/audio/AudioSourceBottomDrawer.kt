@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,6 +33,7 @@ import com.dimadesu.lifestreamer.ApplicationConstants
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
+import com.dimadesu.lifestreamer.ui.main.compose.DrawerTextStyles
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
@@ -156,10 +156,8 @@ fun AudioSourceBottomDrawer(
         ) {
             Text(
                 text = "AUDIO SETTINGS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
                 color = Color(0x99FFFFFF),
-                letterSpacing = 0.5.sp
+                style = DrawerTextStyles.subsectionTitle
             )
 
             // Encoder Dropdown
@@ -245,10 +243,8 @@ fun AudioSourceBottomDrawer(
         ) {
             Text(
                 text = "AUDIO SOURCE",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
                 color = Color(0x99FFFFFF),
-                letterSpacing = 0.5.sp
+                style = DrawerTextStyles.subsectionTitle
             )
 
             // Option Buttons (stacked on separate lines)
@@ -281,13 +277,12 @@ fun AudioSourceBottomDrawer(
                 ) {
                     Text(
                         text = "💡",
-                        fontSize = 12.sp
+                        style = DrawerTextStyles.label
                     )
                     Text(
                         text = "Try VOICE_COMMUNICATION if USB audio is too loud or clipping.",
-                        fontSize = 12.sp,
                         color = Color(0xCCFFFFFF),
-                        lineHeight = 15.sp
+                        style = DrawerTextStyles.note
                     )
                 }
             }
@@ -302,10 +297,8 @@ fun AudioSourceBottomDrawer(
         ) {
             Text(
                 text = "ACTUAL SYSTEM STATE",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
                 color = Color(0x99FFFFFF),
-                letterSpacing = 0.5.sp
+                style = DrawerTextStyles.subsectionTitle
             )
 
             // Metrics Card
@@ -407,9 +400,9 @@ private fun AudioSourceOptionButton(
             }
             Text(
                 text = name,
-                fontSize = 12.sp,
+                style = DrawerTextStyles.label,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                letterSpacing = 0.3.sp
+                letterSpacing = 0.4.sp
             )
         }
     }
@@ -430,15 +423,15 @@ private fun AudioStatRow(
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = DrawerTextStyles.label,
+            fontWeight = FontWeight.Normal,
             color = Color(0x88FFFFFF)
         )
         Text(
             text = value,
-            fontSize = 12.sp,
+            style = DrawerTextStyles.monoInput,
             color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

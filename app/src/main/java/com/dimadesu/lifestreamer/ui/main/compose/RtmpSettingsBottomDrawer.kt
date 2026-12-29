@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -227,7 +226,7 @@ fun RtmpSettingsBottomDrawer(
             ) {
                 Text(
                     text = "+ ${stringResource(R.string.rtmp_source_add_title)}",
-                    fontSize = 11.sp,
+                    style = DrawerTextStyles.subtitle,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -246,7 +245,7 @@ fun RtmpSettingsBottomDrawer(
                 ) {
                     Text(
                         text = "− ${stringResource(R.string.rtmp_source_remove_title)}",
-                        fontSize = 11.sp,
+                        style = DrawerTextStyles.subtitle,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -340,7 +339,7 @@ private fun InternalMediaMtxServerSection(
             Text(
                 text = stringResource(R.string.rtmp_internal_server_urls_header),
                 color = Color(0xB3FFFFFF),
-                fontSize = 11.sp,
+                style = DrawerTextStyles.subtitle,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 2.dp)
             )
@@ -425,9 +424,7 @@ private fun ServerProtocolUrlGroup(
             Text(
                 text = protocol,
                 color = style.accentColor,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
+                style = DrawerTextStyles.protocolBadge,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .background(style.badgeBgColor)
@@ -438,7 +435,7 @@ private fun ServerProtocolUrlGroup(
                 Text(
                     text = style.portLabel,
                     color = style.accentColor.copy(alpha = 0.8f),
-                    fontSize = 10.sp,
+                    style = DrawerTextStyles.caption,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -459,13 +456,13 @@ private fun ServerProtocolUrlGroup(
                 Text(
                     text = entry.interfaceName,
                     color = style.accentColor,
-                    fontSize = 11.sp,
+                    style = DrawerTextStyles.subtitle,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = entry.url,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    style = DrawerTextStyles.subtitle,
                     fontFamily = FontFamily.Monospace
                 )
             }
@@ -503,8 +500,7 @@ private fun RtmpUrlField(
                 stringResource(R.string.rtmp_source_url_title_numbered, index)
             },
             color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            style = DrawerTextStyles.label
         )
         SettingsDrawerTextField(
             value = text,
@@ -545,21 +541,19 @@ private fun RtmpBufferSliderBlock(
                 Text(
                     text = stringResource(R.string.rtmp_source_buffer_for_playback_ms_title),
                     color = Color.White,
-                    fontSize = 13.sp,
+                    style = DrawerTextStyles.rowTitle,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = stringResource(R.string.rtmp_source_buffer_for_playback_ms_summary),
                     color = Color(0x80FFFFFF),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp
+                    style = DrawerTextStyles.compactNote
                 )
             }
             Text(
                 text = "${bufferMs}ms",
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                style = DrawerTextStyles.valueBadge,
                 modifier = Modifier
                     .background(Color(0x22FFFFFF), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -581,8 +575,8 @@ private fun RtmpBufferSliderBlock(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp)
         ) {
-            Text("500ms", fontSize = 10.sp, color = Color(0x80FFFFFF))
-            Text("6000ms", fontSize = 10.sp, color = Color(0x80FFFFFF))
+            Text("500ms", style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
+            Text("6000ms", style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
         }
     }
 }

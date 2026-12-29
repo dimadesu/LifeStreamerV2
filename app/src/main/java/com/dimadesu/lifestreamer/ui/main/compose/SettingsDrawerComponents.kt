@@ -66,7 +66,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -108,32 +106,72 @@ fun Modifier.verticalScrollbar(
     }
 )
 
-private const val DRAWER_FONT_SCALE = 1.2f
 private val portraitDrawerTopPadding = 72.dp
 private val portraitDrawerBottomPadding = 56.dp
 
 /**
- * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
- * so scaling the font scale of the local density grows them together while
- * still respecting the user's system font size.
- *
- * Also clears inherited fixed [TextStyle.lineHeight] / [TextStyle.letterSpacing]
- * (such as Material3's 24.sp `bodyLarge` default from `MaterialTheme`) so compact
- * 10–13.sp drawer rows use natural font metrics unless they set an explicit `lineHeight`.
+ * Shared typography scale for settings drawers. Sizes are expressed directly in sp
+ * so drawers respect the user's system font scaling (including Android 14+ non-linear
+ * scaling) without overriding `LocalDensity`.
  */
-@Composable
-fun DrawerFontScale(content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    val compactTextStyle = LocalTextStyle.current.copy(
-        lineHeight = TextUnit.Unspecified,
-        letterSpacing = TextUnit.Unspecified
+object DrawerTextStyles {
+    val panelTitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
     )
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale * DRAWER_FONT_SCALE),
-        LocalTextStyle provides compactTextStyle
-    ) {
-        content()
-    }
+    val sectionTitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
+    )
+    val subsectionTitle = TextStyle(
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp
+    )
+    val rowTitle = TextStyle(
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val dropdownItem = TextStyle(
+        fontSize = 16.sp
+    )
+    val label = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val valueBadge = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold
+    )
+    val monoInput = TextStyle(
+        fontSize = 14.sp,
+        fontFamily = FontFamily.Monospace
+    )
+    val note = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 18.sp
+    )
+    val warning = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 19.sp
+    )
+    val subtitle = TextStyle(
+        fontSize = 13.sp
+    )
+    val compactNote = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 17.sp
+    )
+    val caption = TextStyle(
+        fontSize = 12.sp
+    )
+    val protocolBadge = TextStyle(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.7.sp
+    )
 }
 
 private fun Modifier.settingsDrawerInsets(): Modifier =
@@ -157,8 +195,12 @@ fun SettingsDrawerPanel(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val compactTextStyle = LocalTextStyle.current.copy(
+        lineHeight = TextUnit.Unspecified,
+        letterSpacing = TextUnit.Unspecified
+    )
 
-    DrawerFontScale {
+    CompositionLocalProvider(LocalTextStyle provides compactTextStyle) {
     Box(modifier = modifier.fillMaxSize().settingsDrawerInsets()) {
         AnimatedVisibility(
             visible = isOpen,
@@ -230,9 +272,7 @@ fun SettingsDrawerPanel(
                                 text = title,
                                 modifier = Modifier.weight(1f, fill = false),
                                 color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                                style = DrawerTextStyles.panelTitle
                             )
                         }
 
@@ -285,9 +325,8 @@ fun SettingsNoteText(
 ) {
     Text(
         text = text,
-        fontSize = 12.sp,
         color = color,
-        lineHeight = 15.sp,
+        style = DrawerTextStyles.note,
         modifier = modifier
     )
 }
@@ -299,9 +338,8 @@ fun SettingsNoteText(
 fun SettingsWarningText(text: String) {
     Text(
         text = text,
-        fontSize = 13.sp,
         color = Color(0xFFFFB74D),
-        lineHeight = 16.sp
+        style = DrawerTextStyles.warning
     )
 }
 
@@ -345,14 +383,13 @@ fun SettingsSwitchRow(
                     Text(
                         text = title,
                         color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        style = DrawerTextStyles.rowTitle
                     )
                     if (subtitle != null) {
                         Text(
                             text = subtitle,
                             color = subtitleColor,
-                            fontSize = 11.sp
+                            style = DrawerTextStyles.subtitle
                         )
                     }
                 }
@@ -387,9 +424,7 @@ fun SettingsSectionTitle(text: String) {
     Text(
         text = text,
         color = Color(0xFF4CAF50),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp
+        style = DrawerTextStyles.sectionTitle
     )
 }
 
@@ -410,11 +445,7 @@ internal fun SettingsDrawerTextField(
         onValueChange = onValueChange,
         singleLine = false,
         maxLines = 4,
-        textStyle = TextStyle(
-            color = Color.White,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace
-        ),
+        textStyle = DrawerTextStyles.monoInput.copy(color = Color.White),
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
             imeAction = ImeAction.Done
@@ -489,8 +520,7 @@ fun SettingsTextFieldRow(
         Text(
             text = title,
             color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            style = DrawerTextStyles.label
         )
         SettingsDrawerTextField(
             value = text,
@@ -546,8 +576,7 @@ fun <T> SettingsDropdownRow(
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
+                style = DrawerTextStyles.rowTitle
             )
         }
 
@@ -567,8 +596,7 @@ fun <T> SettingsDropdownRow(
                     Text(
                         text = currentValueName,
                         color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        style = DrawerTextStyles.label
                     )
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
@@ -586,34 +614,32 @@ fun <T> SettingsDropdownRow(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                DrawerFontScale {
-                    options.forEach { (optionVal, optionName) ->
-                        val isSelected = optionVal == currentValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = optionName,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 13.sp
+                options.forEach { (optionVal, optionName) ->
+                    val isSelected = optionVal == currentValue
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = optionName,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                style = DrawerTextStyles.dropdownItem
+                            )
+                        },
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            leadingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            onClick = {
-                                expanded = false
-                                onSelectOption(optionVal)
                             }
-                        )
-                    }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelectOption(optionVal)
+                        }
+                    )
                 }
             }
         }

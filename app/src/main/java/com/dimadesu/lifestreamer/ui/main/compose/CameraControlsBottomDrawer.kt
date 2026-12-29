@@ -28,10 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.camera.CompositionMode
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
@@ -390,16 +388,14 @@ private fun ManualFocusSliderBlock(
                 Text(
                     text = "Manual Focus Distance",
                     color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    style = DrawerTextStyles.label
                 )
             }
 
             Text(
                 text = String.format(Locale.US, "%.2f", lensDistance),
                 color = Color(0xFF81C784),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                style = DrawerTextStyles.valueBadge,
                 modifier = Modifier
                     .background(Color(0x334CAF50), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -418,8 +414,8 @@ private fun ManualFocusSliderBlock(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
             ) {
-                Text("Far (∞)", fontSize = 10.sp, color = Color(0x80FFFFFF))
-                Text("Near", fontSize = 10.sp, color = Color(0x80FFFFFF))
+                Text("Far (∞)", style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
+                Text("Near", style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
             }
         }
     }
@@ -463,16 +459,14 @@ private fun ExposureCompensationSliderBlock(
                 Text(
                     text = "EV Compensation",
                     color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    style = DrawerTextStyles.label
                 )
             }
 
             Text(
                 text = formatEv(exposure),
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                style = DrawerTextStyles.valueBadge,
                 modifier = Modifier
                     .background(Color(0x22FFFFFF), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -492,8 +486,8 @@ private fun ExposureCompensationSliderBlock(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
             ) {
-                Text(formatEv(min), fontSize = 10.sp, color = Color(0x80FFFFFF))
-                Text(formatEv(max), fontSize = 10.sp, color = Color(0x80FFFFFF))
+                Text(formatEv(min), style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
+                Text(formatEv(max), style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
             }
         }
     }
@@ -531,16 +525,14 @@ private fun ZoomSliderBlock(
                 Text(
                     text = "Zoom",
                     color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    style = DrawerTextStyles.label
                 )
             }
 
             Text(
                 text = String.format(Locale.US, "%.1fx", zoom),
                 color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                style = DrawerTextStyles.valueBadge,
                 modifier = Modifier
                     .background(Color(0x22FFFFFF), RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -559,8 +551,8 @@ private fun ZoomSliderBlock(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
             ) {
-                Text(String.format(Locale.US, "%.1fx", range.lower), fontSize = 10.sp, color = Color(0x80FFFFFF))
-                Text(String.format(Locale.US, "%.1fx", range.upper), fontSize = 10.sp, color = Color(0x80FFFFFF))
+                Text(String.format(Locale.US, "%.1fx", range.lower), style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
+                Text(String.format(Locale.US, "%.1fx", range.upper), style = DrawerTextStyles.caption, color = Color(0x80FFFFFF))
             }
         }
     }
