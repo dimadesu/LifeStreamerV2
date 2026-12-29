@@ -38,12 +38,12 @@ fun LifeStreamerTheme(
             background = AppCompatDarkBackground,
             onBackground = AppCompatDarkText,
             surface = AppCompatDarkBackground,
-            onSurface = AppCompatDarkText
+            onSurface = Color.White
         )
     } else {
         lightColorScheme(
-            primary = primary,
-            primaryContainer = primaryContainer,
+            primary = primaryContainer,
+            primaryContainer = primary,
             secondary = secondary
         )
     }
