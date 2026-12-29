@@ -1,6 +1,7 @@
 package com.dimadesu.lifestreamer.ui.main.compose
 
 import android.content.res.Configuration
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -66,8 +66,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -75,7 +73,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -109,44 +106,80 @@ fun Modifier.verticalScrollbar(
     }
 )
 
-private const val DRAWER_FONT_SCALE = 1.2f
-internal val portraitDrawerBottomPadding = 56.dp
-
-internal fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
-    (screenHeight * 0.85f).coerceAtMost(640.dp)
-
 /**
- * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
- * so scaling the font scale of the local density grows them together while
- * still respecting the user's system font size.
- *
- * Also clears inherited fixed [TextStyle.lineHeight] / [TextStyle.letterSpacing]
- * (such as Material3's 24.sp `bodyLarge` default from `MaterialTheme`) so compact
- * 10–13.sp drawer rows use natural font metrics unless they set an explicit `lineHeight`.
+ * Shared typography scale for settings drawers. Sizes are expressed directly in sp
+ * so drawers respect the user's system font scaling (including Android 14+ non-linear
+ * scaling) without overriding `LocalDensity`.
  */
-@Composable
-fun DrawerFontScale(content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    val compactTextStyle = LocalTextStyle.current.copy(
-        lineHeight = TextUnit.Unspecified,
-        letterSpacing = TextUnit.Unspecified
+object DrawerTextStyles {
+    val panelTitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
     )
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale * DRAWER_FONT_SCALE),
-        LocalTextStyle provides compactTextStyle
-    ) {
-        content()
-    }
+    val sectionTitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp
+    )
+    val subsectionTitle = TextStyle(
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp
+    )
+    val rowTitle = TextStyle(
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val dropdownItem = TextStyle(
+        fontSize = 16.sp
+    )
+    val label = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium
+    )
+    val valueBadge = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold
+    )
+    val monoInput = TextStyle(
+        fontSize = 14.sp,
+        fontFamily = FontFamily.Monospace
+    )
+    val note = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 18.sp
+    )
+    val warning = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 19.sp
+    )
+    val subtitle = TextStyle(
+        fontSize = 13.sp
+    )
+    val compactNote = TextStyle(
+        fontSize = 13.sp,
+        lineHeight = 17.sp
+    )
+    val caption = TextStyle(
+        fontSize = 12.sp
+    )
+    val protocolBadge = TextStyle(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.7.sp
+    )
 }
 
-fun Modifier.settingsDrawerInsets(): Modifier =
+private fun Modifier.settingsDrawerInsets(): Modifier =
     safeDrawingPadding().imePadding()
 
 /**
  * Shared chrome of the settings drawers:
  * - Slides in as a side inspector from the right edge in landscape.
- * - Slides in as a bottom drawer above the live button in portrait.
- * - Dynamic max height calculation prevents overflow on all screen sizes.
+ * - Slides in as a bottom drawer in portrait.
+ * - Wraps content height up to the full available safe-drawing + IME viewport,
+ *   scrolling when content overflows.
  */
 @Composable
 fun SettingsDrawerPanel(
@@ -159,9 +192,12 @@ fun SettingsDrawerPanel(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = currentWindowHeight()
+    val compactTextStyle = LocalTextStyle.current.copy(
+        lineHeight = TextUnit.Unspecified,
+        letterSpacing = TextUnit.Unspecified
+    )
 
-    DrawerFontScale {
+    CompositionLocalProvider(LocalTextStyle provides compactTextStyle) {
     Box(modifier = modifier.fillMaxSize().settingsDrawerInsets()) {
         AnimatedVisibility(
             visible = isOpen,
@@ -180,11 +216,6 @@ fun SettingsDrawerPanel(
             )
         ) {
             val scrollState = rememberScrollState()
-            val maxPanelHeight = if (isLandscape) {
-                (screenHeight - 24.dp).coerceAtLeast(200.dp)
-            } else {
-                portraitDrawerMaxHeight(screenHeight)
-            }
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -200,7 +231,7 @@ fun SettingsDrawerPanel(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )
@@ -209,7 +240,6 @@ fun SettingsDrawerPanel(
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(max = maxPanelHeight)
                         .verticalScroll(scrollState)
                         .verticalScrollbar(scrollState),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -234,9 +264,7 @@ fun SettingsDrawerPanel(
                                 text = title,
                                 modifier = Modifier.weight(1f, fill = false),
                                 color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                                style = DrawerTextStyles.panelTitle
                             )
                         }
 
@@ -253,7 +281,7 @@ fun SettingsDrawerPanel(
                         }
                     }
 
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+                    SettingsDrawerDivider()
 
                     content()
                 }
@@ -263,9 +291,36 @@ fun SettingsDrawerPanel(
     }
 }
 
+/**
+ * Subtle divider separating sections inside settings drawers.
+ */
 @Composable
-internal fun currentWindowHeight() = with(LocalDensity.current) {
-    LocalWindowInfo.current.containerSize.height.toDp()
+fun SettingsDrawerDivider(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0x22FFFFFF)
+) {
+    HorizontalDivider(
+        color = color,
+        thickness = 0.5.dp,
+        modifier = modifier
+    )
+}
+
+/**
+ * Muted explanatory note shown below a setting control.
+ */
+@Composable
+fun SettingsNoteText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color(0x99FFFFFF)
+) {
+    Text(
+        text = text,
+        color = color,
+        style = DrawerTextStyles.note,
+        modifier = modifier
+    )
 }
 
 /**
@@ -275,14 +330,14 @@ internal fun currentWindowHeight() = with(LocalDensity.current) {
 fun SettingsWarningText(text: String) {
     Text(
         text = text,
-        fontSize = 13.sp,
         color = Color(0xFFFFB74D),
-        lineHeight = 16.sp
+        style = DrawerTextStyles.warning
     )
 }
 
 /**
- * Title with an on/off switch and an optional explanation underneath.
+ * Title with an on/off switch, optional leading icon, optional compact subtitle next to
+ * the switch, and optional full-width explanation underneath.
  */
 @Composable
 fun SettingsSwitchRow(
@@ -290,7 +345,12 @@ fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    summary: String? = null
+    summary: String? = null,
+    summaryColor: Color = Color(0x99FFFFFF),
+    @DrawableRes iconRes: Int? = null,
+    iconTint: Color = Color(0xB3FFFFFF),
+    subtitle: String? = null,
+    subtitleColor: Color = Color(0x80FFFFFF)
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -298,13 +358,34 @@ fun SettingsSwitchRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        style = DrawerTextStyles.rowTitle
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            color = subtitleColor,
+                            style = DrawerTextStyles.subtitle
+                        )
+                    }
+                }
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
@@ -318,11 +399,9 @@ fun SettingsSwitchRow(
             )
         }
         if (summary != null) {
-            Text(
+            SettingsNoteText(
                 text = summary,
-                fontSize = 12.sp,
-                color = Color(0x99FFFFFF),
-                lineHeight = 15.sp,
+                color = summaryColor,
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
@@ -337,9 +416,53 @@ fun SettingsSectionTitle(text: String) {
     Text(
         text = text,
         color = Color(0xFF4CAF50),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp
+        style = DrawerTextStyles.sectionTitle
+    )
+}
+
+/**
+ * Shared styled monospace outlined text field for settings drawers.
+ */
+@Composable
+internal fun SettingsDrawerTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDoneOrBlur: () -> Unit,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = false,
+        maxLines = 4,
+        textStyle = DrawerTextStyles.monoInput.copy(color = Color.White),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                focusManager.clearFocus()
+                onDoneOrBlur()
+            }
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Color(0xFF4CAF50),
+            unfocusedBorderColor = Color(0x44FFFFFF),
+            cursorColor = Color(0xFF4CAF50),
+            focusedContainerColor = Color(0x22000000),
+            unfocusedContainerColor = Color(0x22000000)
+        ),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                if (!focusState.isFocused) {
+                    onDoneOrBlur()
+                }
+            }
     )
 }
 
@@ -363,7 +486,6 @@ fun SettingsTextFieldRow(
     sanitize: (String) -> String = { it },
     summaryProvider: ((String) -> String)? = null
 ) {
-    val focusManager = LocalFocusManager.current
     var text by remember(value) { mutableStateOf(value) }
 
     val commit = rememberUpdatedState {
@@ -390,10 +512,9 @@ fun SettingsTextFieldRow(
         Text(
             text = title,
             color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            style = DrawerTextStyles.label
         )
-        OutlinedTextField(
+        SettingsDrawerTextField(
             value = text,
             onValueChange = { newText ->
                 val cleaned = newText.replace("\n", "")
@@ -401,52 +522,17 @@ fun SettingsTextFieldRow(
                     text = cleaned
                 }
             },
-            singleLine = false,
-            maxLines = 4,
-            textStyle = TextStyle(
-                color = Color.White,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
-            ),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = keyboardType,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    focusManager.clearFocus()
-                    commit.value()
-                }
-            ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF4CAF50),
-                unfocusedBorderColor = Color(0x44FFFFFF),
-                cursorColor = Color(0xFF4CAF50),
-                focusedContainerColor = Color(0x22000000),
-                unfocusedContainerColor = Color(0x22000000)
-            ),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { focusState ->
-                    if (!focusState.isFocused) {
-                        commit.value()
-                    }
-                }
+            onDoneOrBlur = { commit.value() },
+            keyboardType = keyboardType
         )
         if (summaryProvider != null) {
-            Text(
-                text = summaryProvider(text),
-                fontSize = 12.sp,
-                color = Color(0x99FFFFFF),
-                lineHeight = 15.sp
-            )
+            SettingsNoteText(text = summaryProvider(text))
         }
     }
 }
 
 /**
- * Clean dropdown row with title and compact interactive selection pill.
+ * Clean dropdown row with optional leading icon, title, and compact interactive selection pill.
  */
 @Composable
 fun <T> SettingsDropdownRow(
@@ -455,7 +541,8 @@ fun <T> SettingsDropdownRow(
     currentValueName: String,
     options: List<Pair<T, String>>,
     onSelectOption: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -466,12 +553,24 @@ fun <T> SettingsDropdownRow(
             .fillMaxWidth()
             .padding(vertical = 2.dp)
     ) {
-        Text(
-            text = title,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = Color(0xB3FFFFFF),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                text = title,
+                color = Color.White,
+                style = DrawerTextStyles.rowTitle
+            )
+        }
 
         Box {
             Surface(
@@ -489,8 +588,7 @@ fun <T> SettingsDropdownRow(
                     Text(
                         text = currentValueName,
                         color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        style = DrawerTextStyles.label
                     )
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
@@ -508,34 +606,32 @@ fun <T> SettingsDropdownRow(
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                DrawerFontScale {
-                    options.forEach { (optionVal, optionName) ->
-                        val isSelected = optionVal == currentValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = optionName,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 13.sp
+                options.forEach { (optionVal, optionName) ->
+                    val isSelected = optionVal == currentValue
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = optionName,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                style = DrawerTextStyles.dropdownItem
+                            )
+                        },
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            },
-                            leadingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            onClick = {
-                                expanded = false
-                                onSelectOption(optionVal)
                             }
-                        )
-                    }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelectOption(optionVal)
+                        }
+                    )
                 }
             }
         }

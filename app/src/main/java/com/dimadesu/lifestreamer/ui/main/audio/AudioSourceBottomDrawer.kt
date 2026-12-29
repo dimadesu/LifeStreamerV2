@@ -1,52 +1,30 @@
 package com.dimadesu.lifestreamer.ui.main.audio
 
-import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -55,13 +33,11 @@ import com.dimadesu.lifestreamer.ApplicationConstants
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.AudioDebugInfo
-import com.dimadesu.lifestreamer.ui.main.compose.DrawerFontScale
+import com.dimadesu.lifestreamer.ui.main.compose.DrawerTextStyles
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
-import com.dimadesu.lifestreamer.ui.main.compose.currentWindowHeight
-import com.dimadesu.lifestreamer.ui.main.compose.portraitDrawerMaxHeight
-import com.dimadesu.lifestreamer.ui.main.compose.portraitDrawerBottomPadding
-import com.dimadesu.lifestreamer.ui.main.compose.settingsDrawerInsets
-import com.dimadesu.lifestreamer.ui.main.compose.verticalScrollbar
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingWarningScope
@@ -146,8 +122,7 @@ fun AudioSourceBottomDrawer(
  * - Audio Settings on top (Encoder, Channels, Bitrate, Sample Rate, Profile).
  * - Existing UI of Audio Source drawer at the bottom (Audio Source options + hint + Actual System State).
  * - Slides in as a side inspector from the right edge in landscape.
- * - Slides in as a bottom drawer above the live button in portrait.
- * - Dynamic max height calculation prevents overflow on all screen sizes.
+ * - Slides in as a bottom drawer in portrait.
  */
 @Composable
 fun AudioSourceBottomDrawer(
@@ -167,334 +142,219 @@ fun AudioSourceBottomDrawer(
     onSelectSourceType: (Int) -> Unit,
     onClose: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = currentWindowHeight()
-
-    DrawerFontScale {
-    Box(
-        modifier = modifier.fillMaxSize().settingsDrawerInsets()
+    SettingsDrawerPanel(
+        isOpen = isOpen,
+        title = stringResource(R.string.audio_settings_title),
+        closeContentDescription = stringResource(R.string.close_audio_source_controls),
+        onClose = onClose,
+        modifier = modifier
     ) {
-        AnimatedVisibility(
-            visible = isOpen,
-            enter = if (isLandscape) {
-                slideInHorizontally(initialOffsetX = { it }) + fadeIn()
-            } else {
-                slideInVertically(initialOffsetY = { it }) + fadeIn()
-            },
-            exit = if (isLandscape) {
-                slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
-            } else {
-                slideOutVertically(targetOffsetY = { it }) + fadeOut()
-            },
-            modifier = Modifier.align(
-                if (isLandscape) Alignment.CenterEnd else Alignment.BottomCenter
-            )
+        // 1. Audio Settings Section (TOP)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val scrollState = rememberScrollState()
-            val maxPanelHeight = if (isLandscape) {
-                (screenHeight - 24.dp).coerceAtLeast(200.dp)
-            } else {
-                portraitDrawerMaxHeight(screenHeight)
+            Text(
+                text = "AUDIO SETTINGS",
+                color = Color(0x99FFFFFF),
+                style = DrawerTextStyles.subsectionTitle
+            )
+
+            // Encoder Dropdown
+            val currentEncoderName = audioSettingsState.availableEncoders
+                .firstOrNull { it.first == audioSettingsState.encoder }?.second
+                ?: audioSettingsState.encoder
+            SettingsDropdownRow(
+                title = "Encoder",
+                currentValue = audioSettingsState.encoder,
+                currentValueName = currentEncoderName,
+                options = audioSettingsState.availableEncoders,
+                onSelectOption = onSelectEncoder
+            )
+
+            localRecordingWarning?.let {
+                LocalRecordingCompatibilityWarningCard(message = it)
             }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xF21C1C1E),
-                tonalElevation = 10.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                modifier = Modifier
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                                .padding(end = 12.dp, top = 8.dp, bottom = 8.dp)
-                                .widthIn(min = 320.dp, max = 360.dp)
-                        } else {
-                            Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
-                                .widthIn(min = 320.dp, max = 400.dp)
-                        }
-                    )
-                    .wrapContentHeight()
+            // Channels Dropdown
+            val currentChannelName = audioSettingsState.availableChannelConfigs
+                .firstOrNull { it.first == audioSettingsState.channelConfig }?.second
+                ?: ApplicationConstants.Audio.channelConfigOptions
+                    .firstOrNull { it.first == audioSettingsState.channelConfig }?.second
+                ?: "${audioSettingsState.channelConfig}"
+            SettingsDropdownRow(
+                title = "Channels",
+                currentValue = audioSettingsState.channelConfig,
+                currentValueName = currentChannelName,
+                options = audioSettingsState.availableChannelConfigs,
+                onSelectOption = onSelectChannelConfig
+            )
+
+            // Bitrate Dropdown
+            val currentBitrateName = audioSettingsState.availableBitrates
+                .firstOrNull { it.first == audioSettingsState.bitrate }?.second
+                ?: "${audioSettingsState.bitrate / 1000} Kbps"
+            SettingsDropdownRow(
+                title = "Bitrate",
+                currentValue = audioSettingsState.bitrate,
+                currentValueName = currentBitrateName,
+                options = audioSettingsState.availableBitrates,
+                onSelectOption = onSelectBitrate
+            )
+
+            // Sample Rate Dropdown
+            val currentSampleRateName = audioSettingsState.availableSampleRates
+                .firstOrNull { it.first == audioSettingsState.sampleRate }?.second
+                ?: "${"%.1f".format(Locale.US, audioSettingsState.sampleRate.toFloat() / 1000)} kHz"
+            SettingsDropdownRow(
+                title = "Sample Rate",
+                currentValue = audioSettingsState.sampleRate,
+                currentValueName = currentSampleRateName,
+                options = audioSettingsState.availableSampleRates,
+                onSelectOption = onSelectSampleRate
+            )
+
+            // Profile Dropdown (visible if AAC)
+            if (audioSettingsState.isProfileVisible && audioSettingsState.availableProfiles.isNotEmpty()) {
+                val currentProfileName = audioSettingsState.availableProfiles
+                    .firstOrNull { it.first == audioSettingsState.profile }?.second
+                    ?: "${audioSettingsState.profile}"
+                SettingsDropdownRow(
+                    title = "Profile",
+                    currentValue = audioSettingsState.profile,
+                    currentValueName = currentProfileName,
+                    options = audioSettingsState.availableProfiles,
+                    onSelectOption = onSelectProfile
+                )
+            }
+
+            if (isStreaming) {
+                SettingsWarningText("Changes to audio settings will apply after stream ends.")
+                SettingsWarningText("Audio source can be changed during the stream.")
+            }
+        }
+
+        SettingsDrawerDivider()
+
+        // 2. Audio Source Selection Section (BOTTOM existing UI)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "AUDIO SOURCE",
+                color = Color(0x99FFFFFF),
+                style = DrawerTextStyles.subsectionTitle
+            )
+
+            // Option Buttons (stacked on separate lines)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(max = maxPanelHeight)
-                        .verticalScroll(scrollState)
-                        .verticalScrollbar(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                availableOptions.forEach { option ->
+                    val isSelected = option.value == selectedSourceType
+                    AudioSourceOptionButton(
+                        name = option.name,
+                        isSelected = isSelected,
+                        onClick = { onSelectSourceType(option.value) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Helper hint banner
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0x14FFFFFF),
+                border = BorderStroke(0.5.dp, Color(0x22FFFFFF)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Header Row
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_baseline_settings_24),
-                                contentDescription = null,
-                                tint = Color(0xFF4CAF50),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "AUDIO SETTINGS",
-                                modifier = Modifier.weight(1f, fill = false),
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_baseline_close_24),
-                                contentDescription = stringResource(R.string.close_audio_source_controls),
-                                tint = Color(0xB3FFFFFF),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 1. Audio Settings Section (TOP)
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "AUDIO SETTINGS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0x99FFFFFF),
-                            letterSpacing = 0.5.sp
-                        )
-
-                        // Encoder Dropdown
-                        val currentEncoderName = audioSettingsState.availableEncoders
-                            .firstOrNull { it.first == audioSettingsState.encoder }?.second
-                            ?: audioSettingsState.encoder
-                        SettingsDropdownRow(
-                            title = "Encoder",
-                            currentValue = audioSettingsState.encoder,
-                            currentValueName = currentEncoderName,
-                            options = audioSettingsState.availableEncoders,
-                            onSelectOption = onSelectEncoder
-                        )
-
-                        localRecordingWarning?.let {
-                            LocalRecordingCompatibilityWarningCard(message = it)
-                        }
-
-                        // Channels Dropdown
-                        val currentChannelName = audioSettingsState.availableChannelConfigs
-                            .firstOrNull { it.first == audioSettingsState.channelConfig }?.second
-                            ?: ApplicationConstants.Audio.channelConfigOptions
-                                .firstOrNull { it.first == audioSettingsState.channelConfig }?.second
-                            ?: "${audioSettingsState.channelConfig}"
-                        SettingsDropdownRow(
-                            title = "Channels",
-                            currentValue = audioSettingsState.channelConfig,
-                            currentValueName = currentChannelName,
-                            options = audioSettingsState.availableChannelConfigs,
-                            onSelectOption = onSelectChannelConfig
-                        )
-
-                        // Bitrate Dropdown
-                        val currentBitrateName = audioSettingsState.availableBitrates
-                            .firstOrNull { it.first == audioSettingsState.bitrate }?.second
-                            ?: "${audioSettingsState.bitrate / 1000} Kbps"
-                        SettingsDropdownRow(
-                            title = "Bitrate",
-                            currentValue = audioSettingsState.bitrate,
-                            currentValueName = currentBitrateName,
-                            options = audioSettingsState.availableBitrates,
-                            onSelectOption = onSelectBitrate
-                        )
-
-                        // Sample Rate Dropdown
-                        val currentSampleRateName = audioSettingsState.availableSampleRates
-                            .firstOrNull { it.first == audioSettingsState.sampleRate }?.second
-                            ?: "${"%.1f".format(Locale.US, audioSettingsState.sampleRate.toFloat() / 1000)} kHz"
-                        SettingsDropdownRow(
-                            title = "Sample Rate",
-                            currentValue = audioSettingsState.sampleRate,
-                            currentValueName = currentSampleRateName,
-                            options = audioSettingsState.availableSampleRates,
-                            onSelectOption = onSelectSampleRate
-                        )
-
-                        // Profile Dropdown (visible if AAC)
-                        if (audioSettingsState.isProfileVisible && audioSettingsState.availableProfiles.isNotEmpty()) {
-                            val currentProfileName = audioSettingsState.availableProfiles
-                                .firstOrNull { it.first == audioSettingsState.profile }?.second
-                                ?: "${audioSettingsState.profile}"
-                            SettingsDropdownRow(
-                                title = "Profile",
-                                currentValue = audioSettingsState.profile,
-                                currentValueName = currentProfileName,
-                                options = audioSettingsState.availableProfiles,
-                                onSelectOption = onSelectProfile
-                            )
-                        }
-
-                        if (isStreaming) {
-                            Text(
-                                text = "Changes to audio settings will apply after stream ends.",
-                                fontSize = 13.sp,
-                                color = Color(0xFFFFB74D),
-                                lineHeight = 16.sp
-                            )
-                            Text(
-                                text = "Audio source can be changed during the stream.",
-                                fontSize = 13.sp,
-                                color = Color(0xFFFFB74D),
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 2. Audio Source Selection Section (BOTTOM existing UI)
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "AUDIO SOURCE",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0x99FFFFFF),
-                            letterSpacing = 0.5.sp
-                        )
-
-                        // Option Buttons (stacked on separate lines)
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            availableOptions.forEach { option ->
-                                val isSelected = option.value == selectedSourceType
-                                AudioSourceOptionButton(
-                                    name = option.name,
-                                    isSelected = isSelected,
-                                    onClick = { onSelectSourceType(option.value) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        // Helper hint banner
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0x14FFFFFF),
-                            border = BorderStroke(0.5.dp, Color(0x22FFFFFF)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "💡",
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = "Try VOICE_COMMUNICATION if USB audio is too loud or clipping.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xCCFFFFFF),
-                                    lineHeight = 15.sp
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
-
-                    // 3. Actual System State Section (BOTTOM existing UI)
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "ACTUAL SYSTEM STATE",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0x99FFFFFF),
-                            letterSpacing = 0.5.sp
-                        )
-
-                        // Metrics Card
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0x0FFFFFFF),
-                            border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                AudioStatRow(
-                                    label = "Input",
-                                    value = debugInfo?.audioSource ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Routed Device",
-                                    value = debugInfo?.routedDevice ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Audio Source",
-                                    value = debugInfo?.getActualSystemSourceDisplay() ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Effects",
-                                    value = debugInfo?.getAudioEffectsString() ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Sample Rate",
-                                    value = debugInfo?.getSampleRateKHz() ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Bit Format",
-                                    value = debugInfo?.getBitFormatString() ?: "N/A"
-                                )
-                                HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
-
-                                AudioStatRow(
-                                    label = "Channels",
-                                    value = debugInfo?.getChannelConfigString() ?: "N/A"
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = "💡",
+                        style = DrawerTextStyles.label
+                    )
+                    Text(
+                        text = "Try VOICE_COMMUNICATION if USB audio is too loud or clipping.",
+                        color = Color(0xCCFFFFFF),
+                        style = DrawerTextStyles.note
+                    )
                 }
             }
         }
-    }
+
+        SettingsDrawerDivider()
+
+        // 3. Actual System State Section (BOTTOM existing UI)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "ACTUAL SYSTEM STATE",
+                color = Color(0x99FFFFFF),
+                style = DrawerTextStyles.subsectionTitle
+            )
+
+            // Metrics Card
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0x0FFFFFFF),
+                border = BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    AudioStatRow(
+                        label = "Input",
+                        value = debugInfo?.audioSource ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Routed Device",
+                        value = debugInfo?.routedDevice ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Audio Source",
+                        value = debugInfo?.getActualSystemSourceDisplay() ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Effects",
+                        value = debugInfo?.getAudioEffectsString() ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Sample Rate",
+                        value = debugInfo?.getSampleRateKHz() ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Bit Format",
+                        value = debugInfo?.getBitFormatString() ?: "N/A"
+                    )
+                    HorizontalDivider(color = Color(0x12FFFFFF), thickness = 0.5.dp)
+
+                    AudioStatRow(
+                        label = "Channels",
+                        value = debugInfo?.getChannelConfigString() ?: "N/A"
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -540,9 +400,9 @@ private fun AudioSourceOptionButton(
             }
             Text(
                 text = name,
-                fontSize = 12.sp,
+                style = DrawerTextStyles.label,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                letterSpacing = 0.3.sp
+                letterSpacing = 0.4.sp
             )
         }
     }
@@ -563,15 +423,15 @@ private fun AudioStatRow(
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = DrawerTextStyles.label,
+            fontWeight = FontWeight.Normal,
             color = Color(0x88FFFFFF)
         )
         Text(
             text = value,
-            fontSize = 12.sp,
+            style = DrawerTextStyles.monoInput,
             color = Color.White,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

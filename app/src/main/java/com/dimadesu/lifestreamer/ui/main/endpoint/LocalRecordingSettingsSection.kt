@@ -15,12 +15,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.EndpointType
 import com.dimadesu.lifestreamer.models.FileExtension
 import com.dimadesu.lifestreamer.models.LocalRecordingFormat
+import com.dimadesu.lifestreamer.ui.main.compose.DrawerTextStyles
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsSectionTitle
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsSwitchRow
@@ -189,15 +189,13 @@ fun LocalRecordingCompatibilityWarningCard(
             Text(
                 text = stringResource(R.string.local_recording_warning_title),
                 color = Color(0xFFEF5350),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 16.sp
+                style = DrawerTextStyles.warning,
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = message,
                 color = Color(0xE6FFFFFF),
-                fontSize = 12.sp,
-                lineHeight = 15.sp
+                style = DrawerTextStyles.note
             )
         }
     }

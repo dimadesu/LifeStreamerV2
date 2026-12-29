@@ -4,24 +4,22 @@ import android.util.Size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dimadesu.lifestreamer.R
 import com.dimadesu.lifestreamer.data.storage.StoredEndpointSettings
 import com.dimadesu.lifestreamer.models.StreamOrientation
 import com.dimadesu.lifestreamer.ui.main.PreviewViewModel
 import com.dimadesu.lifestreamer.ui.main.audio.AudioSettingsState
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerDivider
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDrawerPanel
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsDropdownRow
+import com.dimadesu.lifestreamer.ui.main.compose.SettingsNoteText
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsSwitchRow
 import com.dimadesu.lifestreamer.ui.main.compose.SettingsWarningText
 import com.dimadesu.lifestreamer.ui.main.endpoint.LocalRecordingCompatibilityWarningCard
@@ -146,7 +144,7 @@ fun VideoSettingsBottomDrawer(
                 onCheckedChange = onToggleHardwareResolutionsOnly
             )
 
-            HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+            SettingsDrawerDivider()
 
             SettingsDropdownRow(
                 title = stringResource(R.string.camera_fps),
@@ -174,12 +172,7 @@ fun VideoSettingsBottomDrawer(
                     options = state.availableFps,
                     onSelectOption = onSelectFps
                 )
-                Text(
-                    text = stringResource(R.string.video_fps_note_summary),
-                    fontSize = 12.sp,
-                    color = Color(0x99FFFFFF),
-                    lineHeight = 15.sp
-                )
+                SettingsNoteText(stringResource(R.string.video_fps_note_summary))
             }
 
             SettingsSwitchRow(
@@ -189,7 +182,7 @@ fun VideoSettingsBottomDrawer(
                 onCheckedChange = onToggleForceEncoderFps
             )
 
-            HorizontalDivider(color = Color(0x22FFFFFF), thickness = 0.5.dp)
+            SettingsDrawerDivider()
 
             SettingsDropdownRow(
                 title = stringResource(R.string.video_bitrate),
