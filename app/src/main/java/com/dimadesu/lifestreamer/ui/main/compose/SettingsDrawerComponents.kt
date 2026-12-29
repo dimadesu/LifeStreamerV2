@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -67,7 +66,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -110,10 +108,8 @@ fun Modifier.verticalScrollbar(
 )
 
 private const val DRAWER_FONT_SCALE = 1.2f
+private val portraitDrawerTopPadding = 72.dp
 private val portraitDrawerBottomPadding = 56.dp
-
-private fun portraitDrawerMaxHeight(screenHeight: Dp): Dp =
-    (screenHeight * 0.85f).coerceAtMost(640.dp)
 
 /**
  * Enlarges all text in the settings drawers. Their font sizes are hardcoded in sp,
@@ -146,7 +142,8 @@ private fun Modifier.settingsDrawerInsets(): Modifier =
  * Shared chrome of the settings drawers:
  * - Slides in as a side inspector from the right edge in landscape.
  * - Slides in as a bottom drawer above the live button in portrait.
- * - Dynamic max height calculation prevents overflow on all screen sizes.
+ * - Adapts its height to the available safe-drawing + IME viewport, leaving top
+ *   clearance in portrait for the HUD bars and scrolling when content overflows.
  */
 @Composable
 fun SettingsDrawerPanel(
@@ -159,7 +156,6 @@ fun SettingsDrawerPanel(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = currentWindowHeight()
 
     DrawerFontScale {
     Box(modifier = modifier.fillMaxSize().settingsDrawerInsets()) {
@@ -180,11 +176,6 @@ fun SettingsDrawerPanel(
             )
         ) {
             val scrollState = rememberScrollState()
-            val maxPanelHeight = if (isLandscape) {
-                (screenHeight - 24.dp).coerceAtLeast(200.dp)
-            } else {
-                portraitDrawerMaxHeight(screenHeight)
-            }
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -200,7 +191,12 @@ fun SettingsDrawerPanel(
                                 .widthIn(min = 320.dp, max = 360.dp)
                         } else {
                             Modifier
-                                .padding(start = 16.dp, end = 16.dp, bottom = portraitDrawerBottomPadding)
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = portraitDrawerTopPadding,
+                                    bottom = portraitDrawerBottomPadding
+                                )
                                 .widthIn(min = 320.dp, max = 400.dp)
                         }
                     )
@@ -209,7 +205,6 @@ fun SettingsDrawerPanel(
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .heightIn(max = maxPanelHeight)
                         .verticalScroll(scrollState)
                         .verticalScrollbar(scrollState),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -261,11 +256,6 @@ fun SettingsDrawerPanel(
         }
     }
     }
-}
-
-@Composable
-private fun currentWindowHeight() = with(LocalDensity.current) {
-    LocalWindowInfo.current.containerSize.height.toDp()
 }
 
 /**

@@ -121,7 +121,6 @@ fun AudioSourceBottomDrawer(
  * - Existing UI of Audio Source drawer at the bottom (Audio Source options + hint + Actual System State).
  * - Slides in as a side inspector from the right edge in landscape.
  * - Slides in as a bottom drawer above the live button in portrait.
- * - Dynamic max height calculation prevents overflow on all screen sizes.
  */
 @Composable
 fun AudioSourceBottomDrawer(

@@ -162,7 +162,6 @@ fun RtmpSettingsBottomDrawer(
  * Stateless responsive panel for RTMP settings:
  * - Slides in as a side inspector from the right edge in landscape.
  * - Slides in as a bottom drawer above the live button in portrait.
- * - Dynamic max height calculation prevents overflow on all screen sizes.
  * - Integrated vertical scrollbar shows scroll progress when content overflows.
  */
 @Composable
