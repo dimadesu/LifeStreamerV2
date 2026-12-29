@@ -198,7 +198,7 @@ class PreviewFragment : Fragment() {
                             ) {
                                 TopRightControlsBar(
                                     viewModel = previewViewModel,
-                                    modifier = Modifier.padding(end = 20.dp)
+                                    modifier = Modifier.padding(end = 12.dp)
                                 )
                                 SourceControlsBar(
                                     viewModel = previewViewModel,
@@ -249,7 +249,7 @@ class PreviewFragment : Fragment() {
                                     },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(end = 16.dp)
+                                        .padding(end = 12.dp)
                                 )
                             }
 
